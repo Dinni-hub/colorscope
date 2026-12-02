@@ -1,0 +1,6 @@
+{
+  "name": "ColorScope",
+  "description": "Find Your Colors. Define Your Style — Personal Color Analysis, Makeup & Outfit Recommendations.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
