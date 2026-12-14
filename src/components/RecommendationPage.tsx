@@ -4,19 +4,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Crown,
+  Download,
   ExternalLink,
-  Eye,
-  FileSpreadsheet,
   Loader2,
   Lock,
   Palette,
-  RotateCcw,
   Scissors,
   Shirt,
-  Smile,
-  Sparkles,
-  Upload,
-  X,
 } from 'lucide-react';
 import {
   ColorScopeCsvDatabase,
@@ -30,8 +24,13 @@ import {
 } from '../data/colorScopeCsvDatabase';
 import { getRecommendedHairDetails } from '../data/colorScopeProfiles';
 import { BUDGET_TIERS, formatRupiah, OCCASIONS, SEASON_PROFILES } from '../data/seasons';
-import { DEFAULT_MAKEUP_PRODUCTS } from '../data/makeupDatabase';
-import { OutfitDataSource, resolveOutfitImageUrl } from '../data/outfitDatabase';
+import {
+  getOutfitSets,
+  OutfitDataSource,
+  resolveDirectOutfitShopeeUrl,
+  resolveOutfitImageUrl,
+  toShopeeUniversalLink,
+} from '../data/outfitDatabase';
 import {
   BudgetTierId,
   FaceAnalysisResult,
@@ -46,18 +45,20 @@ import {
   SkinToneId,
 } from '../types';
 import {
-  CompactIcon,
   GradientIconBubble,
-  LipstickIcon,
   MakeupThumbnail,
   OutfitCategoryIcon,
   OutfitThumbnail,
 } from './Icons';
 import { ColorScopeVerticalCard } from './ColorScopeVerticalCard';
+import { ColorExpertChat, COLORSCOPE_KONSUL_ICON } from './ColorExpertChat';
 import { renderVirtualMakeupLook } from '../utils/virtualMakeupRenderer';
+import { renderColorScopeVerticalPng } from '../utils/exportColorScopeVerticalPng';
+import { triggerPngDownload } from '../utils/exportLookBoard';
 
 interface RecommendationPageProps {
   photoUrl: string;
+  hasAnalyzed?: boolean;
   season: SeasonName;
   skinDepth: SkinDepth;
   skinToneId: SkinToneId;
@@ -67,6 +68,7 @@ interface RecommendationPageProps {
   csvDb?: ColorScopeCsvDatabase;
   allMakeupProducts?: MakeupProduct[];
   makeupMatches: MatchedMakeupProduct[];
+  makeupGridMatches?: MatchedMakeupProduct[];
   outfitSource?: OutfitDataSource;
   outfitSets: OutfitSet[];
   isSubscribed?: boolean;
@@ -86,6 +88,7 @@ interface RecommendationPageProps {
 
 export function RecommendationPage({
   photoUrl,
+  hasAnalyzed = true,
   season,
   skinDepth,
   skinToneId,
@@ -93,8 +96,8 @@ export function RecommendationPage({
   budget,
   faceAnalysis = null,
   csvDb = EMPTY_CSV_DATABASE,
-  allMakeupProducts = DEFAULT_MAKEUP_PRODUCTS,
   makeupMatches,
+  makeupGridMatches,
   outfitSource = { mode: 'custom', presetRows: [], customItems: [] },
   outfitSets,
   isSubscribed = false,
@@ -103,20 +106,59 @@ export function RecommendationPage({
   onSetOwner,
   proPlan = 'monthly',
   onChangeProPlan,
-  hasCustomMakeupCsv,
-  hasCustomOutfitCsv,
-  onLoadMakeupCsv,
-  onLoadOutfitCsv,
-  onResetDatabases,
   onEditOccasionBudget,
   onRestart,
 }: RecommendationPageProps) {
   const hasProAccess = isSubscribed || isOwner;
   const [activeTab, setActiveTab] = React.useState<'makeup' | 'outfit'>('makeup');
   const [activeOutfitIdx, setActiveOutfitIdx] = React.useState(0);
-  const carouselRef = React.useRef<HTMLDivElement | null>(null);
+  const [selectedMakeupIds, setSelectedMakeupIds] = React.useState<string[]>([]);
+  const [selectedOutfitIds, setSelectedOutfitIds] = React.useState<string[]>([]);
+  const [chatOpen, setChatOpen] = React.useState(false);
+  const [exporting, setExporting] = React.useState(false);
+  const [exportToast, setExportToast] = React.useState<string | null>(null);
+  const tabPagerRef = React.useRef<HTMLDivElement | null>(null);
   const logoTapCountRef = React.useRef(0);
   const logoTapTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    setSelectedMakeupIds([]);
+    setSelectedOutfitIds([]);
+  }, [season, occasion, budget]);
+
+  const toggleSelectMakeup = React.useCallback((productId: string) => {
+    setSelectedMakeupIds((prev) =>
+      prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId]
+    );
+  }, []);
+
+  const toggleSelectOutfit = React.useCallback((itemId: string) => {
+    setSelectedOutfitIds((prev) =>
+      prev.includes(itemId)
+        ? prev.filter((id) => id !== itemId)
+        : [...prev, itemId]
+    );
+  }, []);
+
+  const selectTab = React.useCallback((tab: 'makeup' | 'outfit') => {
+    setActiveTab(tab);
+    const pager = tabPagerRef.current;
+    if (pager) {
+      const targetLeft = tab === 'makeup' ? 0 : pager.clientWidth;
+      pager.scrollTo({ left: targetLeft, behavior: 'smooth' });
+    }
+  }, []);
+
+  const handleTabPagerScroll = React.useCallback(() => {
+    const pager = tabPagerRef.current;
+    if (!pager) return;
+    const width = pager.clientWidth || 1;
+    const idx = Math.round(pager.scrollLeft / width);
+    const nextTab: 'makeup' | 'outfit' = idx >= 1 ? 'outfit' : 'makeup';
+    setActiveTab((prev) => (prev === nextTab ? prev : nextTab));
+  }, []);
 
   // Virtual makeup Before/After simulation (computed once for Gaya Makeup & PNG export)
   const [afterPhotoUrl, setAfterPhotoUrl] = React.useState<string | null>(null);
@@ -190,12 +232,6 @@ export function RecommendationPage({
     setShowAllOutfitInspo(false);
   }, [mappedOccasion.csvOccasion]);
 
-  // CSV Modal state
-  const [csvModalOpen, setCsvModalOpen] = React.useState(false);
-  const [csvTarget, setCsvTarget] = React.useState<'makeup' | 'outfit'>('makeup');
-  const [csvDraft, setCsvDraft] = React.useState('');
-  const [csvStatus, setCsvStatus] = React.useState<string | null>(null);
-
   const profile = SEASON_PROFILES[season];
   const occasionMeta = OCCASIONS.find((o) => o.id === occasion) ?? OCCASIONS[0];
   const budgetMeta = BUDGET_TIERS.find((b) => b.id === budget) ?? BUDGET_TIERS[0];
@@ -207,14 +243,15 @@ export function RecommendationPage({
         csvDb,
         skinToneId,
         profile.undertone,
-        occasion
+        occasion,
+        season
       ),
-    [csvDb, skinToneId, profile.undertone, occasion]
+    [csvDb, skinToneId, profile.undertone, occasion, season]
   );
 
   const clothingColors = React.useMemo(
-    () => getRecommendedClothingColors(csvDb, skinToneId, profile.undertone),
-    [csvDb, skinToneId, profile.undertone]
+    () => getRecommendedClothingColors(csvDb, skinToneId, profile.undertone, season),
+    [csvDb, skinToneId, profile.undertone, season]
   );
 
   const outfitInspirations = React.useMemo(
@@ -224,84 +261,146 @@ export function RecommendationPage({
         selectedInspoOccasion,
         profile.undertone,
         clothingColors.all,
-        includeTraditionalLooks
+        includeTraditionalLooks,
+        season
       ),
-    [csvDb, selectedInspoOccasion, profile.undertone, clothingColors.all, includeTraditionalLooks]
+    [csvDb, selectedInspoOccasion, profile.undertone, clothingColors.all, includeTraditionalLooks, season]
   );
+
+  // Strictly hide any out-of-stock or broken makeup products
+  const displayMakeupProducts = React.useMemo(() => {
+    const raw =
+      makeupGridMatches && makeupGridMatches.length > 0 ? makeupGridMatches : makeupMatches;
+    return raw.filter((m) => m.product.stockStatus === 'tersedia');
+  }, [makeupGridMatches, makeupMatches]);
 
   React.useEffect(() => {
     setActiveOutfitIdx(0);
-    if (carouselRef.current) {
-      carouselRef.current.scrollTo({ left: 0, behavior: 'auto' });
-    }
   }, [occasion, budget, season, outfitSets.length]);
 
   const scrollToOutfit = (idx: number) => {
     const clamped = Math.max(0, Math.min(outfitSets.length - 1, idx));
     setActiveOutfitIdx(clamped);
-    if (carouselRef.current) {
-      const child = carouselRef.current.children[clamped] as HTMLElement | undefined;
-      if (child) {
-        carouselRef.current.scrollTo({
-          left: child.offsetLeft,
-          behavior: 'smooth',
-        });
-      }
-    }
   };
 
-  const handleCarouselScroll = () => {
-    const el = carouselRef.current;
-    if (!el || outfitSets.length === 0) return;
-    const width = el.clientWidth || 1;
-    const idx = Math.round(el.scrollLeft / width);
-    if (idx !== activeOutfitIdx && idx >= 0 && idx < outfitSets.length) {
-      setActiveOutfitIdx(idx);
-    }
-  };
+  const selectedMakeupItems = React.useMemo(
+    () =>
+      displayMakeupProducts.filter((m) =>
+        selectedMakeupIds.includes(m.product.id)
+      ),
+    [displayMakeupProducts, selectedMakeupIds]
+  );
 
-  // Group matched makeup products into Wajah, Mata, Pipi, Bibir
-  const rawMakeupSections: Array<{
-    key: 'wajah' | 'mata' | 'pipi' | 'bibir';
-    title: string;
-    icon: React.ReactNode;
-    items: MatchedMakeupProduct[];
-  }> = [
-    {
-      key: 'wajah',
-      title: 'Wajah',
-      icon: <CompactIcon className="w-4 h-4" />,
-      items: makeupMatches.filter((m) => m.sectionKey === 'wajah'),
-    },
-    {
-      key: 'mata',
-      title: 'Mata',
-      icon: <Eye className="w-4 h-4" strokeWidth={1.9} />,
-      items: makeupMatches.filter((m) => m.sectionKey === 'mata'),
-    },
-    {
-      key: 'pipi',
-      title: 'Pipi',
-      icon: <Smile className="w-4 h-4" strokeWidth={1.9} />,
-      items: makeupMatches.filter((m) => m.sectionKey === 'pipi'),
-    },
-    {
-      key: 'bibir',
-      title: 'Bibir',
-      icon: <LipstickIcon className="w-4 h-4" />,
-      items: makeupMatches.filter((m) => m.sectionKey === 'bibir'),
-    },
-  ];
-  const makeupSections = rawMakeupSections.filter((sec) => sec.items.length > 0);
-
-  const estimatedMakeupTotal = makeupMatches.reduce(
-    (sum, m) => sum + (m.product.price || 0),
-    0
+  const selectedMakeupTotal = React.useMemo(
+    () => selectedMakeupItems.reduce((sum, m) => sum + (m.product.price || 0), 0),
+    [selectedMakeupItems]
   );
 
   const activeOutfit = outfitSets[activeOutfitIdx] ?? outfitSets[0] ?? null;
+  const activeOutfitItems = React.useMemo(
+    () => (activeOutfit?.items ?? []).filter((it) => it.stockStatus === 'tersedia'),
+    [activeOutfit]
+  );
+
+  const selectedOutfitItems = React.useMemo(() => {
+    const byId = new Map<string, OutfitItem>();
+    for (const set of outfitSets) {
+      for (const it of set.items) {
+        if (it.stockStatus === 'tersedia' && selectedOutfitIds.includes(it.id)) {
+          byId.set(it.id, it);
+        }
+      }
+    }
+    return Array.from(byId.values());
+  }, [outfitSets, selectedOutfitIds]);
+
+  const selectedOutfitTotal = React.useMemo(
+    () => selectedOutfitItems.reduce((sum, it) => sum + (it.price || 0), 0),
+    [selectedOutfitItems]
+  );
   const detectedFaceShape = faceAnalysis?.bentuk_wajah.hasil ?? 'Oval';
+  const detectedFaceConfidence = faceAnalysis?.bentuk_wajah.keyakinan ?? 85;
+  const detectedContrast = faceAnalysis?.kontras.hasil ?? 'sedang';
   const proHairGuide = getRecommendedHairDetails(detectedFaceShape, occasion);
+
+  const handleExportVerticalPng = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const outfitTier: 'standar' | 'hemat' = budget === 'under_100k' ? 'hemat' : 'standar';
+      const lipHex = makeupMatches.find((m) => m.sectionKey === 'bibir')?.product.shade_hex;
+      const tierOutfitSets = getOutfitSets(
+        outfitSource,
+        season,
+        occasion,
+        budget,
+        lipHex
+      );
+      const cardOutfitItems: OutfitItem[] =
+        tierOutfitSets.length > 0 ? tierOutfitSets[0].items : activeOutfitItems;
+
+      const baseProd = makeupMatches.find(
+        (m) =>
+          m.categoryLabel.toLowerCase().includes('foundation') ||
+          m.categoryLabel.toLowerCase().includes('cushion')
+      )?.product;
+      const powderProd = makeupMatches.find((m) =>
+        m.categoryLabel.toLowerCase().includes('powder')
+      )?.product;
+      const eyeProd = makeupMatches.find((m) => m.sectionKey === 'mata')?.product;
+      const blushProd = makeupMatches.find((m) => m.sectionKey === 'pipi')?.product;
+      const lipProd = makeupMatches.find((m) => m.sectionKey === 'bibir')?.product;
+
+      const dataMakeupSteps = [
+        'Aplikasikan pelembap dan primer tipis agar kulit siap menerima makeup.',
+        baseProd
+          ? `Ratakan ${baseProd.brand} ${baseProd.product_name} shade ${baseProd.shade_name} ke seluruh wajah.`
+          : `Ratakan base makeup tipis yang menyatu dengan undertone ${profile.undertone}.`,
+        powderProd
+          ? `Kunci area T-zone dengan ${powderProd.brand} ${powderProd.product_name} (${powderProd.shade_name}).`
+          : 'Set area T-zone menggunakan bedak tabur tipis agar tahan lama.',
+        eyeProd
+          ? `Bentuk garis mata rapi memakai ${eyeProd.brand} ${eyeProd.product_name} (${eyeProd.shade_name}) dan rapikan alis.`
+          : `Sapukan warna mata bernuansa ${profile.name} dan rapikan alis secara natural.`,
+        blushProd
+          ? `Sapukan ${blushProd.brand} ${blushProd.product_name} shade ${blushProd.shade_name} pada tulang pipi.`
+          : `Berikan blush tipis bernuansa ${profile.name} di tulang pipi.`,
+        lipProd
+          ? `Pulaskan ${lipProd.brand} ${lipProd.product_name} shade ${lipProd.shade_name} sebagai sentuhan akhir.`
+          : `Lengkapi dengan lipstik warna ${profile.name}.`,
+      ];
+
+      const blob = await renderColorScopeVerticalPng({
+        photoUrl,
+        afterPhotoUrl,
+        afterError,
+        occasion,
+        occasionLabel: occasionMeta.label,
+        season: profile.name,
+        undertone: profile.undertone,
+        faceShape: detectedFaceShape,
+        faceConfidence: detectedFaceConfidence,
+        contrastLevel: detectedContrast,
+        outfitTier,
+        hairName: proHairGuide.name,
+        hairReason: proHairGuide.reason,
+        makeupSteps: dataMakeupSteps,
+        analysisText: `Berdasarkan analisis Color Scope, kamu memiliki undertone ${profile.undertone} dengan season ${profile.name} serta bentuk wajah ${detectedFaceShape}. Perpaduan palet ${profile.name} dan gaya untuk acara ${occasionMeta.label} membantu menonjolkan kesegaran alami wajahmu.`,
+        closeupUrls: {},
+        flatlayUrls: {},
+        makeupMatches,
+        outfitItems: cardOutfitItems,
+        outfitReasons: {},
+      });
+      triggerPngDownload(blob, 'color-scope-look.png');
+      setExportToast('Card vertikal Color Scope berhasil diekspor sebagai PNG!');
+    } catch {
+      setExportToast('Screenshot layar ini ya');
+    } finally {
+      setExporting(false);
+      setTimeout(() => setExportToast(null), 3200);
+    }
+  };
 
   const getOutfitCategoryLabel = (cat: OutfitItem['category']) => {
     switch (cat) {
@@ -318,66 +417,15 @@ export function RecommendationPage({
     }
   };
 
-  const handleApplyCsv = () => {
-    if (!csvDraft.trim()) {
-      setCsvStatus('Tempel isi CSV atau pilih file .csv terlebih dahulu.');
-      return;
-    }
-    if (csvTarget === 'makeup') {
-      const res = onLoadMakeupCsv(csvDraft);
-      if (res.count > 0) {
-        setCsvStatus(`Berhasil memuat ${res.count} produk makeup dari CSV.`);
-        setCsvDraft('');
-      } else {
-        setCsvStatus('Format CSV makeup belum terbaca. Pastikan header sesuai.');
-      }
-    } else {
-      const res = onLoadOutfitCsv(csvDraft);
-      if (res.count > 0) {
-        setCsvStatus(`Berhasil memuat ${res.count} item outfit dari CSV.`);
-        setCsvDraft('');
-      } else {
-        setCsvStatus('Format CSV outfit belum terbaca. Pastikan header sesuai.');
-      }
-    }
-  };
-
-  const handleUploadCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : '';
-      setCsvDraft(text);
-      if (csvTarget === 'makeup') {
-        const res = onLoadMakeupCsv(text);
-        setCsvStatus(
-          res.count > 0
-            ? `Berhasil memuat ${res.count} produk makeup dari ${file.name}.`
-            : 'Gagal membaca CSV makeup. Periksa nama kolom.'
-        );
-      } else {
-        const res = onLoadOutfitCsv(text);
-        setCsvStatus(
-          res.count > 0
-            ? `Berhasil memuat ${res.count} item outfit dari ${file.name}.`
-            : 'Gagal membaca CSV outfit. Periksa nama kolom.'
-        );
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
-
   return (
-    <div className="max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-16">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between gap-4 mb-5">
+    <div className="max-w-xl md:max-w-4xl lg:max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-8">
+      {/* Top Bar: < on left, logo center, Mulai Konsul + > on right */}
+      <div className="flex items-center justify-between gap-2 sm:gap-4 mb-5">
         <button
           type="button"
           onClick={onEditOccasionBudget}
           aria-label="Kembali"
-          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer"
+          className="min-w-[38px] min-h-[38px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer shrink-0"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -386,17 +434,38 @@ export function RecommendationPage({
           src="/assets/aistudio/logo_wordmark_asli_7e9b94f4.png"
           alt="ColorScope"
           onClick={handleSecretLogoTap}
-          className="h-7 sm:h-8 w-auto object-contain select-none"
+          className="h-6 sm:h-8 w-auto object-contain select-none min-w-0"
         />
 
-        <button
-          type="button"
-          onClick={onRestart}
-          className="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-xs font-semibold text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <RotateCcw className="w-3.5 h-3.5 text-[#9B30F0]" />
-          <span>Ulang</span>
-        </button>
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setChatOpen(true)}
+            aria-label="Mulai Konsul bersama ahli analisis warna"
+            className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full bg-[#FFFBF9] hover:bg-[#FAF5FF] border-2 border-[#B455F7] shadow-xs pl-1 pr-2.5 sm:pr-3.5 py-1 transition-transform active:scale-95 cursor-pointer shrink-0"
+          >
+            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-[#F3E8FF] to-[#FFE2D9] border border-[#E8D9FB] flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src={COLORSCOPE_KONSUL_ICON}
+                alt="ColorScope"
+                className="w-full h-full object-contain"
+              />
+            </span>
+            <span className="text-[11px] sm:text-xs font-bold text-[#351856] whitespace-nowrap">
+              Mulai Konsul
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onRestart}
+            aria-label="Kembali ke awal"
+            title="Kembali ke halaman awal"
+            className="min-w-[38px] min-h-[38px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer shrink-0"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       {/* COLOR SCOPE ANALISIS (Foto Kiri + Hasil Kanan + Palet Terbaik + Warna Dihindari) */}
@@ -405,16 +474,8 @@ export function RecommendationPage({
         season={profile.name}
         undertone={profile.undertone}
         skinToneLabel={skinToneMeta.label}
-        occasion={occasion}
         occasionLabel={occasionMeta.label}
-        budget={budget}
         faceAnalysis={faceAnalysis}
-        allMakeupProducts={allMakeupProducts}
-        makeupMatches={makeupMatches}
-        outfitSource={outfitSource}
-        activeOutfit={activeOutfit}
-        afterPhotoUrl={afterPhotoUrl}
-        afterError={afterError}
         onEditOccasionBudget={onEditOccasionBudget}
       />
 
@@ -452,17 +513,17 @@ export function RecommendationPage({
               Ubah ke Gratis
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                onSetSubscribed(true);
-                setActiveTab('outfit');
-              }}
-              className="min-h-[32px] px-3.5 py-1 rounded-full bg-[#9B30F0] hover:bg-[#8622D6] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Crown className="w-3 h-3" />
-              <span>Berlangganan</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSetSubscribed(true);
+                  selectTab('outfit');
+                }}
+                className="min-h-[32px] px-3.5 py-1 rounded-full bg-[#9B30F0] hover:bg-[#8622D6] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Crown className="w-3 h-3" />
+                <span>Berlangganan</span>
+              </button>
           )
         )}
       </div>
@@ -471,13 +532,13 @@ export function RecommendationPage({
       <div
         role="tablist"
         aria-label="Kategori rekomendasi"
-        className="grid grid-cols-2 gap-3 mb-6"
+        className="grid grid-cols-2 gap-3 mb-2.5"
       >
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'makeup'}
-          onClick={() => setActiveTab('makeup')}
+          onClick={() => selectTab('makeup')}
           className={`rounded-3xl p-3 sm:p-4 text-left flex flex-col sm:flex-row items-center gap-2.5 sm:gap-3 border transition-all cursor-pointer ${
             activeTab === 'makeup'
               ? 'bg-gradient-to-r from-[#F7EEFF] to-[#FFF2EC] border-[#9B30F0] ring-2 ring-[#9B30F0]/20 shadow-sm'
@@ -503,7 +564,7 @@ export function RecommendationPage({
           type="button"
           role="tab"
           aria-selected={activeTab === 'outfit'}
-          onClick={() => setActiveTab('outfit')}
+          onClick={() => selectTab('outfit')}
           className={`relative rounded-3xl p-3 sm:p-4 text-left flex flex-col sm:flex-row items-center gap-2.5 sm:gap-3 border transition-all cursor-pointer ${
             activeTab === 'outfit'
               ? 'bg-gradient-to-r from-[#FFF1EB] to-[#F7EEFF] border-[#9B30F0] ring-2 ring-[#9B30F0]/20 shadow-sm'
@@ -536,18 +597,46 @@ export function RecommendationPage({
         </button>
       </div>
 
-      {/* MAKEUP TAB: 1. Gaya Makeup Pilihan (Before/After) -> 2. Rekomendasi Produk Makeup */}
-      {activeTab === 'makeup' && (
-        <section className="mb-8 space-y-7">
+      {/* Minimal icon-only < and > tab switcher */}
+      <div className="flex items-center justify-center gap-2.5 mb-4">
+        <button
+          type="button"
+          onClick={() => (activeTab === 'outfit' ? selectTab('makeup') : onEditOccasionBudget())}
+          aria-label="Sebelumnya"
+          className="w-8 h-8 rounded-full bg-white/85 hover:bg-white border border-[#D4B8F8] text-[#4A2574] inline-flex items-center justify-center shadow-2xs transition cursor-pointer"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => selectTab('outfit')}
+          disabled={activeTab === 'outfit'}
+          aria-label="Berikutnya"
+          className="w-8 h-8 rounded-full bg-white/85 hover:bg-white border border-[#D4B8F8] text-[#4A2574] disabled:opacity-35 inline-flex items-center justify-center shadow-2xs transition cursor-pointer disabled:cursor-default"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* HORIZONTAL SWIPEABLE TAB PAGER */}
+      <div
+        ref={tabPagerRef}
+        onScroll={handleTabPagerScroll}
+        data-horizontal-scroll="true"
+        className="flex items-start overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar -mx-1 px-1"
+      >
+      {/* SLIDE 1: MAKEUP TAB */}
+      <section
+        className={`w-full shrink-0 snap-start pr-1 space-y-7 ${
+          activeTab === 'makeup' ? 'mb-2' : 'max-h-[420px] overflow-hidden'
+        }`}
+      >
           {/* 1. GAYA MAKEUP PILIHAN UNTUKMU + FOTO BEFORE/AFTER */}
           <div className="bg-[#FFFBF9] border border-[#E8D9FB] rounded-3xl p-4 sm:p-6 shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#9B30F0]" />
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#9B30F0]">
-                  Gaya Makeup Pilihan Untukmu
-                </span>
-              </div>
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#9B30F0]">
+                Gaya Makeup Pilihan Untukmu
+              </span>
               {recommendedLook && (
                 <span className="px-2.5 py-0.5 rounded-full bg-[#F3E8FF] text-[#4F1D65] text-[10px] font-bold">
                   {recommendedLook.style} Look
@@ -660,141 +749,189 @@ export function RecommendationPage({
                 )}
               </div>
             </div>
+
+            {/* Ekspor 1 PNG at bottom of Gaya Makeup Pilihan Untukmu card */}
+            <div className="mt-4 pt-4 border-t border-[#E8D9FB]/80 flex flex-col items-center gap-2">
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={handleExportVerticalPng}
+                className="min-h-[42px] px-5 py-2.5 rounded-full bg-[#9B30F0] hover:bg-[#8622D6] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-60 transition-colors"
+              >
+                {exporting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                <span>Ekspor 1 PNG</span>
+              </button>
+              {exportToast && (
+                <div className="w-full rounded-xl bg-[#2D1645] text-white text-xs font-semibold px-3.5 py-2 text-center">
+                  {exportToast}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* 2. REKOMENDASI PRODUK MAKEUP */}
+          {/* 2. REKOMENDASI PRODUK MAKEUP (2 mobile, 4 tablet, 6 laptop) */}
           <div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[#2D1645] mb-3">
-              Rekomendasi Produk Makeup
-            </h2>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#2D1645]">
+                Rekomendasi Produk Makeup
+              </h2>
+              <span className="text-[11px] font-medium text-[#543778]">
+                Pilih produk untuk hitung estimasi belanja
+              </span>
+            </div>
 
-            {makeupSections.length === 0 ? (
+            {displayMakeupProducts.length === 0 ? (
               <div className="bg-[#FFFBF9] border border-[#E8D9FB] rounded-2xl p-6 text-center text-sm text-[#5E4878]">
-                Belum ada produk makeup yang cocok di database CSV saat ini.
+                Belum ada produk makeup yang cocok di database saat ini.
               </div>
             ) : (
-              <div className="space-y-6">
-                {makeupSections.map((sec) => (
-                  <div key={sec.key}>
-                    <div className="flex items-center gap-2.5 mb-3">
-                      <GradientIconBubble size="sm">{sec.icon}</GradientIconBubble>
-                      <h3 className="font-display text-base font-bold text-[#2D1645]">
-                        {sec.title}
-                      </h3>
-                    </div>
-
-                    <div
-                      className={`grid gap-3 ${
-                        sec.items.length === 1
-                          ? 'grid-cols-1'
-                          : 'grid-cols-1 md:grid-cols-2'
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3">
+                {displayMakeupProducts.map(({ product, categoryLabel, overBudget }) => {
+                  const directHref = product.productUrl || '';
+                  const targetHref = directHref || product.searchFallbackUrl || product.shopee_url;
+                  const isSelected = selectedMakeupIds.includes(product.id);
+                  return (
+                    <article
+                      key={product.id}
+                      className={`bg-[#FFFBF9] rounded-2xl p-2.5 sm:p-3 flex flex-col shadow-2xs transition-all border ${
+                        isSelected
+                          ? 'border-[#9B30F0] ring-2 ring-[#9B30F0]/20'
+                          : 'border-[#E8D9FB] hover:border-[#C9A2FF]'
                       }`}
                     >
-                      {sec.items.map(({ product, categoryLabel, overBudget }) => {
-                        const features = product.feature
-                          ? product.feature
-                              .split(/[,;|]/)
-                              .map((f) => f.trim())
-                              .filter(Boolean)
-                          : [];
-                        return (
-                          <article
-                            key={product.id}
-                            className="bg-[#FFFBF9] border border-[#E8D9FB] rounded-2xl p-3.5 sm:p-4 flex items-start gap-3.5 shadow-2xs"
-                          >
-                            <MakeupThumbnail
-                              imageUrl={product.image_url}
-                              category={product.category}
-                              shadeHex={product.shade_hex}
-                              alt={`${product.brand} ${product.product_name}`}
-                            />
+                      <div className="relative mb-2">
+                        <MakeupThumbnail
+                          variant="card"
+                          imageUrl={product.image_url}
+                          category={product.category}
+                          shadeHex={product.shade_hex}
+                          alt={`${product.brand} ${product.product_name} ${product.shade_name}`}
+                        />
+                        <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-white/95 border border-[#E8D9FB] text-[10px] font-bold text-[#7D21C9] shadow-2xs">
+                          {categoryLabel}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectMakeup(product.id)}
+                          aria-pressed={isSelected}
+                          aria-label={isSelected ? `Batalkan pilih ${product.product_name}` : `Pilih ${product.product_name}`}
+                          className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full border flex items-center justify-center transition cursor-pointer shadow-2xs ${
+                            isSelected
+                              ? 'bg-[#9B30F0] border-[#9B30F0] text-white'
+                              : 'bg-white/95 border-[#D6B8FA] text-transparent hover:border-[#9B30F0]'
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        {overBudget && (
+                          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-[#FFF0EA]/95 text-[#B4462A] border border-[#FFD6C8] text-[9px] font-semibold">
+                            Di atas budget
+                          </span>
+                        )}
+                      </div>
 
-                            <div className="flex-1 min-w-0">
-                              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                <span className="text-[11px] font-semibold text-[#9B30F0]">
-                                  {categoryLabel}
+                      <div className="flex-1 flex flex-col min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-[#9B30F0] truncate">
+                          {product.brand}
+                        </span>
+                        <h4 className="font-semibold text-xs sm:text-[13px] text-[#2D1645] leading-snug mt-0.5 line-clamp-2 min-h-[2rem]">
+                          {product.product_name}
+                        </h4>
+
+                        <div className="flex items-center gap-1.5 mt-1.5">
+                          <span
+                            className="w-3 h-3 rounded-full border border-white ring-1 ring-[#D9C7F5] shrink-0"
+                            style={{ backgroundColor: product.shade_hex }}
+                          />
+                          <span className="text-[11px] font-medium text-[#4A2574] truncate">
+                            {product.shade_name}
+                          </span>
+                        </div>
+
+                        {product.feature && (
+                          <p className="text-[10px] sm:text-[11px] text-[#6B5486] leading-snug mt-1.5 line-clamp-2">
+                            {product.feature}
+                          </p>
+                        )}
+
+                        <div className="mt-auto pt-2.5 border-t border-[#E8D9FB]/60 space-y-2">
+                          <div className="flex items-center justify-between gap-1">
+                            <div>
+                              <span className="block font-bold text-xs sm:text-sm text-[#2D1645] tabular-nums">
+                                {formatRupiah(product.price)}
+                              </span>
+                              {product.lastChecked && (
+                                <span className="block text-[9px] text-[#8E77A8]">
+                                  Harga per {product.lastChecked}
                                 </span>
-                                {overBudget && (
-                                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#FFF0EA] text-[#B4462A] border border-[#FFD6C8]">
-                                    sedikit di atas budget
-                                  </span>
-                                )}
-                              </div>
-
-                              <h4 className="font-semibold text-[15px] text-[#2D1645] leading-snug mt-0.5">
-                                {product.brand} {product.product_name}
-                              </h4>
-
-                              <div className="flex items-center gap-2 mt-1">
-                                <span
-                                  className="w-3.5 h-3.5 rounded-full border border-white ring-1 ring-[#D9C7F5] shrink-0"
-                                  style={{ backgroundColor: product.shade_hex }}
-                                />
-                                <span className="text-xs font-medium text-[#4A2574] truncate">
-                                  {product.shade_name}
-                                </span>
-                              </div>
-
-                              {features.length > 0 && (
-                                <div className="flex flex-wrap gap-1.5 mt-2">
-                                  {features.map((feat) => (
-                                    <span
-                                      key={feat}
-                                      className="text-[11px] px-2 py-0.5 rounded-md bg-white border border-[#E8D9FB] text-[#5E4878]"
-                                    >
-                                      {feat}
-                                    </span>
-                                  ))}
-                                </div>
                               )}
-
-                              <div className="flex items-center justify-between gap-3 mt-3 pt-2.5 border-t border-[#E8D9FB]/60">
-                                <span className="font-bold text-sm sm:text-base text-[#2D1645] tabular-nums">
-                                  {formatRupiah(product.price)}
-                                </span>
-
-                                <a
-                                  href={product.shopee_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#9B30F0] hover:bg-[#8622D6] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                                >
-                                  <span>Beli di Shopee</span>
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                </a>
-                              </div>
                             </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
+                            <button
+                              type="button"
+                              onClick={() => toggleSelectMakeup(product.id)}
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition cursor-pointer shrink-0 ${
+                                isSelected
+                                  ? 'bg-[#F3E8FF] border-[#9B30F0] text-[#7D21C9]'
+                                  : 'bg-white border-[#E4D2FA] text-[#6B5486] hover:border-[#9B30F0]'
+                              }`}
+                            >
+                              {isSelected ? 'Dipilih' : '+ Pilih'}
+                            </button>
+                          </div>
+
+                          <a
+                            href={toShopeeUniversalLink(targetHref)}
+                            target="colorscope_shopee"
+                            className="w-full min-h-[34px] px-2.5 py-1.5 rounded-xl bg-[#9B30F0] hover:bg-[#8622D6] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+                          >
+                            <span>Beli di Shopee</span>
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                          </a>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
 
-            {/* Estimated total & affiliate footer */}
-            {makeupMatches.length > 0 && (
-              <div className="mt-5 bg-white border border-[#E8D9FB] rounded-2xl p-4 flex items-center justify-between">
-                <span className="text-sm font-medium text-[#5E4878]">
-                  Estimasi total makeup
-                </span>
+            {/* Estimated total ONLY appears when user selects makeup products to buy */}
+            {selectedMakeupItems.length > 0 && (
+              <div className="mt-5 bg-[#FFFBF9] border-2 border-[#9B30F0]/50 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                <div>
+                  <span className="block text-sm font-semibold text-[#2D1645]">
+                    Estimasi total makeup pilihan ({selectedMakeupItems.length} produk)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMakeupIds([])}
+                    className="text-[11px] font-semibold text-[#7D21C9] hover:underline mt-0.5 cursor-pointer"
+                  >
+                    Hapus pilihan
+                  </button>
+                </div>
                 <span className="font-display text-lg font-bold text-[#2D1645] tabular-nums">
-                  {formatRupiah(estimatedMakeupTotal)}
+                  {formatRupiah(selectedMakeupTotal)}
                 </span>
               </div>
             )}
 
-            <p className="text-[11px] text-[#7B6596] text-center mt-3">
-              Beberapa tautan adalah tautan afiliasi
+            <p className="text-[11px] text-[#543778] text-center mt-3">
+              Klik &ldquo;Beli di Shopee&rdquo; untuk langsung membuka halaman produk di aplikasi atau web Shopee.
             </p>
           </div>
-        </section>
-      )}
+      </section>
 
-      {/* OUTFIT & GAYA RAMBUT TAB (Locked for Free, Unlocked for Subscribers & Owner) */}
-      {activeTab === 'outfit' && (
-        <section className="mb-8">
+      {/* SLIDE 2: OUTFIT & GAYA RAMBUT TAB (Locked for Free, Unlocked for Subscribers & Owner) */}
+      <section
+        className={`w-full shrink-0 snap-start pl-1 ${
+          activeTab === 'outfit' ? 'mb-2' : 'max-h-[420px] overflow-hidden'
+        }`}
+      >
           {!hasProAccess ? (
             <div className="bg-gradient-to-br from-[#FFFBF9] via-[#FAF5FF] to-[#FFF2EC] border-2 border-[#D6B0F8] rounded-3xl p-5 sm:p-6 shadow-sm text-center">
               <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#9B30F0] to-[#EC4899] text-white flex items-center justify-center mx-auto mb-3 shadow-md shadow-[#9B30F0]/25">
@@ -888,13 +1025,21 @@ export function RecommendationPage({
             </div>
           ) : (
             <div className="space-y-6">
-              {/* Pro Hairstyle Recommendation Card */}
-              <div className="bg-[#FFFBF9] border border-[#E8D9FB] rounded-3xl p-4 sm:p-5 shadow-xs flex items-start gap-3.5">
-                <GradientIconBubble size="md">
-                  <Scissors className="w-5 h-5" />
-                </GradientIconBubble>
+              {/* Pro Hairstyle Recommendation Card with Visual Reference */}
+              <div className="bg-[#FFFBF9] border border-[#E8D9FB] rounded-3xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row items-start gap-4">
+                <div className="w-28 sm:w-32 aspect-[3/4] rounded-2xl overflow-hidden border border-[#E8D9FB] bg-[#F7F1FF] shrink-0 shadow-2xs self-center sm:self-start">
+                  <img
+                    src={proHairGuide.imageUrl}
+                    alt={`Referensi gaya rambut ${proHairGuide.name}`}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-top"
+                  />
+                </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
+                    <GradientIconBubble size="sm">
+                      <Scissors className="w-4 h-4" />
+                    </GradientIconBubble>
                     <span className="text-[11px] font-extrabold uppercase tracking-wide text-[#9B30F0]">
                       Rekomendasi Gaya Rambut · Wajah {detectedFaceShape}
                     </span>
@@ -902,10 +1047,10 @@ export function RecommendationPage({
                       Pro
                     </span>
                   </div>
-                  <h3 className="font-display text-base sm:text-lg font-bold text-[#2D1645] mt-1">
+                  <h3 className="font-display text-base sm:text-lg font-bold text-[#2D1645] mt-2">
                     {proHairGuide.name}
                   </h3>
-                  <p className="text-xs sm:text-sm text-[#5E4878] leading-relaxed mt-1">
+                  <p className="text-xs sm:text-sm text-[#5E4878] leading-relaxed mt-1.5">
                     {proHairGuide.reason}
                   </p>
                 </div>
@@ -946,23 +1091,8 @@ export function RecommendationPage({
                               <p className="text-[10px] text-[#7B6596] font-mono mt-0.5">
                                 {col.hex}
                               </p>
-                              {col.isDualMatch && (
-                                <span className="inline-block mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#F3E8FF] text-[#4A2574]">
-                                  Paling selaras
-                                </span>
-                              )}
                             </div>
                           </div>
-
-                          <a
-                            href={col.linkShopee}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="w-full py-1.5 px-2 rounded-lg bg-[#FAF5FF] hover:bg-[#EFE0FF] text-[#4A2574] text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors"
-                          >
-                            <span>Cari di Shopee</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
                         </div>
                       )
                     )}
@@ -988,8 +1118,8 @@ export function RecommendationPage({
                 </div>
               ) : (
             <>
-              {/* Outfit 1/2/3 switcher + prev/next arrows */}
-              <div className="flex items-center justify-between gap-2 mb-3">
+              {/* Outfit Header: Outfit 1/2/3 */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                   {outfitSets.map((set, idx) => (
                     <button
@@ -1006,126 +1136,147 @@ export function RecommendationPage({
                     </button>
                   ))}
                 </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    aria-label="Outfit sebelumnya"
-                    disabled={activeOutfitIdx === 0}
-                    onClick={() => scrollToOutfit(activeOutfitIdx - 1)}
-                    className="w-10 h-10 rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] disabled:opacity-40 inline-flex items-center justify-center cursor-pointer"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Outfit berikutnya"
-                    disabled={activeOutfitIdx >= outfitSets.length - 1}
-                    onClick={() => scrollToOutfit(activeOutfitIdx + 1)}
-                    className="w-10 h-10 rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] disabled:opacity-40 inline-flex items-center justify-center cursor-pointer"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
               </div>
 
-              {/* Swipeable Carousel */}
-              <div
-                ref={carouselRef}
-                onScroll={handleCarouselScroll}
-                className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar gap-4 scroll-smooth"
-              >
-                {outfitSets.map((set) => {
-                  const setTotal = set.items.reduce((s, it) => s + it.price, 0);
-                  return (
-                    <div
-                      key={set.id}
-                      className="w-full shrink-0 snap-start space-y-3"
-                    >
-                      <div className="flex items-center justify-between px-1">
-                        <div>
-                          <span className="text-xs font-semibold text-[#9B30F0]">
-                            {set.setLabel}
-                          </span>
-                          <h3 className="font-display text-base font-bold text-[#2D1645]">
-                            {set.title}
-                          </h3>
-                        </div>
-                        <span className="text-xs font-semibold text-[#5E4878] tabular-nums">
-                          Total set: {formatRupiah(setTotal)}
-                        </span>
-                      </div>
+              {/* Active Outfit Set (directly switches when Outfit 1 / 2 / 3 is tapped) */}
+              {activeOutfit && activeOutfitItems.length > 0 && (
+                <div key={activeOutfit.id} className="w-full space-y-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+                    <div>
+                      <span className="text-xs font-semibold text-[#9B30F0]">
+                        {activeOutfit.setLabel} · {occasionMeta.label} · {budgetMeta.label}
+                      </span>
+                      <h3 className="font-display text-base font-bold text-[#2D1645]">
+                        {activeOutfit.title}
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-medium text-[#543778]">
+                      Pilih produk untuk hitung estimasi belanja
+                    </span>
+                  </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {set.items.map((item) => (
+                  <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3">
+                    {activeOutfitItems.map((item) => {
+                      const itemHref = toShopeeUniversalLink(
+                        item.productUrl || item.searchFallbackUrl || item.shopee_url
+                      );
+                      const isSelected = selectedOutfitIds.includes(item.id);
+                      return (
                         <article
                           key={item.id}
-                          className="bg-[#FFFBF9] border border-[#E8D9FB] rounded-2xl p-3.5 flex items-start gap-3.5 shadow-2xs"
+                          className={`bg-[#FFFBF9] rounded-2xl p-2.5 sm:p-3 flex flex-col shadow-2xs transition-all border ${
+                            isSelected
+                              ? 'border-[#9B30F0] ring-2 ring-[#9B30F0]/20'
+                              : 'border-[#E8D9FB] hover:border-[#C9A2FF]'
+                          }`}
                         >
-                          <OutfitThumbnail
-                            imageUrl={item.image_url}
-                            category={item.category}
-                            colorHex={item.color_hex}
-                            alt={item.name}
-                          />
+                          <div className="relative mb-2">
+                            <OutfitThumbnail
+                              variant="card"
+                              imageUrl={item.image_url}
+                              category={item.category}
+                              colorHex={item.color_hex}
+                              alt={item.name}
+                            />
+                            <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-white/95 border border-[#E8D9FB] text-[10px] font-bold text-[#7D21C9] shadow-2xs inline-flex items-center gap-1">
+                              <OutfitCategoryIcon
+                                category={item.category}
+                                className="w-3 h-3"
+                              />
+                              <span>{getOutfitCategoryLabel(item.category)}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleSelectOutfit(item.id)}
+                              aria-pressed={isSelected}
+                              aria-label={isSelected ? `Batalkan pilih ${item.name}` : `Pilih ${item.name}`}
+                              className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full border flex items-center justify-center transition cursor-pointer shadow-2xs ${
+                                isSelected
+                                  ? 'bg-[#9B30F0] border-[#9B30F0] text-white'
+                                  : 'bg-white/95 border-[#D6B8FA] text-transparent hover:border-[#9B30F0]'
+                              }`}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            {item.overBudget && (
+                              <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-[#FFF0EA]/95 text-[#B4462A] border border-[#FFD6C8] text-[9px] font-semibold">
+                                Di atas budget
+                              </span>
+                            )}
+                          </div>
 
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="inline-flex items-center gap-1.5">
-                                <GradientIconBubble size="sm">
-                                  <OutfitCategoryIcon
-                                    category={item.category}
-                                    className="w-4 h-4"
-                                  />
-                                </GradientIconBubble>
-                                <span className="text-xs font-semibold text-[#4A2574]">
-                                  {getOutfitCategoryLabel(item.category)}
-                                </span>
-                              </div>
-                              {item.overBudget && (
-                                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#FFF0EA] text-[#B4462A] border border-[#FFD6C8]">
-                                  sedikit di atas budget
-                                </span>
-                              )}
-                            </div>
-
-                            <h4 className="font-semibold text-[15px] text-[#2D1645] leading-snug mt-1.5">
-                              {item.brand ? `${item.brand} — ${item.name}` : item.name}
+                          <div className="flex-1 flex flex-col min-w-0">
+                            {item.brand && (
+                              <span className="text-[10px] font-bold uppercase tracking-wide text-[#9B30F0] truncate">
+                                {item.brand}
+                              </span>
+                            )}
+                            <h4 className="font-semibold text-xs sm:text-[13px] text-[#2D1645] leading-snug mt-0.5 line-clamp-2 min-h-[2rem]">
+                              {item.name}
                             </h4>
 
-                            <div className="flex items-center gap-2 mt-1">
-                              <span
-                                className="w-3.5 h-3.5 rounded-full border border-white ring-1 ring-[#D9C7F5] shrink-0"
-                                style={{ backgroundColor: item.color_hex }}
-                              />
-                              <span className="text-xs font-medium text-[#5E4878]">
-                                {item.color_name}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center justify-between gap-3 mt-3 pt-2.5 border-t border-[#E8D9FB]/60">
-                              <span className="font-bold text-sm sm:text-base text-[#2D1645] tabular-nums">
-                                {formatRupiah(item.price)}
-                              </span>
+                            <div className="mt-auto pt-2.5 border-t border-[#E8D9FB]/60 space-y-2">
+                              <div className="flex items-center justify-between gap-1">
+                                <div>
+                                  <span className="block font-bold text-xs sm:text-sm text-[#2D1645] tabular-nums">
+                                    {formatRupiah(item.price)}
+                                  </span>
+                                  {item.lastChecked && (
+                                    <span className="block text-[9px] text-[#8E77A8]">
+                                      Harga per {item.lastChecked}
+                                    </span>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleSelectOutfit(item.id)}
+                                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border transition cursor-pointer shrink-0 ${
+                                    isSelected
+                                      ? 'bg-[#F3E8FF] border-[#9B30F0] text-[#7D21C9]'
+                                      : 'bg-white border-[#E4D2FA] text-[#6B5486] hover:border-[#9B30F0]'
+                                  }`}
+                                >
+                                  {isSelected ? 'Dipilih' : '+ Pilih'}
+                                </button>
+                              </div>
 
                               <a
-                                href={item.shopee_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#9B30F0] hover:bg-[#8622D6] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                                href={itemHref}
+                                target="colorscope_shopee"
+                                className="w-full min-h-[34px] px-2.5 py-1.5 rounded-xl bg-[#9B30F0] hover:bg-[#8622D6] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
                               >
                                 <span>Beli di Shopee</span>
-                                <ExternalLink className="w-3.5 h-3.5" />
+                                <ExternalLink className="w-3 h-3 shrink-0" />
                               </a>
                             </div>
                           </div>
                         </article>
-                      ))}
+                      );
+                    })}
+                  </div>
+
+                  {/* Estimated total ONLY appears when user selects outfit items to buy */}
+                  {selectedOutfitItems.length > 0 && (
+                    <div className="mt-5 bg-[#FFFBF9] border-2 border-[#9B30F0]/50 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                      <div>
+                        <span className="block text-sm font-semibold text-[#2D1645]">
+                          Estimasi total outfit pilihan ({selectedOutfitItems.length} produk)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOutfitIds([])}
+                          className="text-[11px] font-semibold text-[#7D21C9] hover:underline mt-0.5 cursor-pointer"
+                        >
+                          Hapus pilihan
+                        </button>
                       </div>
+                      <span className="font-display text-lg font-bold text-[#2D1645] tabular-nums">
+                        {formatRupiah(selectedOutfitTotal)}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
+                  )}
+                </div>
+              )}
 
               <p className="text-[11px] text-[#7B6596] text-center mt-4">
                 Beberapa tautan adalah tautan afiliasi
@@ -1261,12 +1412,17 @@ export function RecommendationPage({
                                 </div>
 
                                 <a
-                                  href={item.linkCariShopee}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="self-end sm:self-start min-h-[34px] px-2.5 py-1 rounded-lg bg-[#F5EDFF] hover:bg-[#EBD9FF] text-[#4A2574] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                                  href={resolveDirectOutfitShopeeUrl(
+                                    item.kategori,
+                                    item.namaItem,
+                                    `${item.warna} ${item.detail}`,
+                                    0,
+                                    budget
+                                  )}
+                                  target="colorscope_shopee"
+                                  className="self-end sm:self-start min-h-[34px] px-2.5 py-1 rounded-xl bg-[#9B30F0] hover:bg-[#8622D6] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
                                 >
-                                  <span>Cari di Shopee</span>
+                                  <span>Beli di Shopee</span>
                                   <ExternalLink className="w-3 h-3" />
                                 </a>
                               </div>
@@ -1299,130 +1455,19 @@ export function RecommendationPage({
             </div>
           )}
         </section>
-      )}
-
-      {/* Subtle CSV Database Loader Trigger */}
-      <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#7B6596]">
-        <button
-          type="button"
-          onClick={() => {
-            setCsvStatus(null);
-            setCsvModalOpen(true);
-          }}
-          className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#FFFBF9] border border-[#E8D9FB] hover:bg-[#F5EDFF] text-[#4A2574] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <FileSpreadsheet className="w-3.5 h-3.5 text-[#9B30F0]" />
-          <span>
-            Muat CSV Produk / Outfit
-            {(hasCustomMakeupCsv || hasCustomOutfitCsv) && ' (Kustom aktif)'}
-          </span>
-        </button>
       </div>
 
-      {/* CSV Upload / Paste Modal */}
-      {csvModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-[#FFFBF9] border border-[#E8D9FB] rounded-3xl p-5 shadow-xl">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display text-lg font-bold text-[#2D1645]">
-                Muat Database CSV
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCsvModalOpen(false)}
-                aria-label="Tutup"
-                className="w-9 h-9 rounded-full bg-white border border-[#E8D9FB] flex items-center justify-center text-[#4A2574] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 mb-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setCsvTarget('makeup');
-                  setCsvStatus(null);
-                }}
-                className={`py-2 px-3 rounded-xl text-xs font-semibold border cursor-pointer ${
-                  csvTarget === 'makeup'
-                    ? 'bg-[#9B30F0] text-white border-[#9B30F0]'
-                    : 'bg-white text-[#4A2574] border-[#E8D9FB]'
-                }`}
-              >
-                CSV Makeup
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCsvTarget('outfit');
-                  setCsvStatus(null);
-                }}
-                className={`py-2 px-3 rounded-xl text-xs font-semibold border cursor-pointer ${
-                  csvTarget === 'outfit'
-                    ? 'bg-[#9B30F0] text-white border-[#9B30F0]'
-                    : 'bg-white text-[#4A2574] border-[#E8D9FB]'
-                }`}
-              >
-                CSV Outfit
-              </button>
-            </div>
-
-            <p className="text-[11px] text-[#5E4878] mb-2 leading-relaxed">
-              {csvTarget === 'makeup'
-                ? 'Kolom: category, brand, product_name, shade_name, shade_hex, undertone, skin_depth, seasons, feature, price, shopee_url, image_url'
-                : 'Kolom: category (atasan, bawahan, dress, sepatu_sandal, tas), name, color_name, color_hex, seasons, occasions, price, shopee_url, image_url'}
-            </p>
-
-            <textarea
-              value={csvDraft}
-              onChange={(e) => setCsvDraft(e.target.value)}
-              rows={5}
-              placeholder="Tempel teks CSV di sini..."
-              className="w-full rounded-xl border border-[#E8D9FB] bg-white p-3 text-xs text-[#2D1645] focus:outline-none focus:border-[#9B30F0] mb-3"
-            />
-
-            {csvStatus && (
-              <p className="text-xs font-medium text-[#9B30F0] mb-3">{csvStatus}</p>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <label className="min-h-[40px] px-3 py-2 rounded-xl bg-white border border-[#E8D9FB] text-xs font-semibold text-[#4A2574] inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#FAF5FF]">
-                  <Upload className="w-3.5 h-3.5 text-[#9B30F0]" />
-                  <span>Pilih file .csv</span>
-                  <input
-                    type="file"
-                    accept=".csv,text/csv"
-                    onChange={handleUploadCsvFile}
-                    className="hidden"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResetDatabases();
-                    setCsvDraft('');
-                    setCsvStatus('Database dikembalikan ke bawaan ColorScope.');
-                  }}
-                  className="min-h-[40px] px-3 py-2 rounded-xl bg-white border border-[#E8D9FB] text-xs font-medium text-[#5E4878] hover:text-[#2D1645] cursor-pointer"
-                >
-                  Reset bawaan
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleApplyCsv}
-                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#9B30F0] hover:bg-[#8622D6] text-white text-xs font-semibold cursor-pointer"
-              >
-                Terapkan CSV
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ColorScope Expert Chat Room (opened from top bar "Mulai Konsul") */}
+      <ColorExpertChat
+        isOpen={chatOpen}
+        onClose={() => setChatOpen(false)}
+        hasAnalyzed={hasAnalyzed}
+        season={season}
+        skinToneId={skinToneId}
+        faceAnalysis={faceAnalysis}
+        occasion={occasion}
+        budget={budget}
+      />
     </div>
   );
 }

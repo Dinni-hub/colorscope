@@ -53,6 +53,8 @@ export type OccasionId =
 
 export type BudgetTierId = 'under_100k' | '100_300k' | 'over_300k';
 
+export type HijabMode = 'non_hijab' | 'hijab';
+
 export interface SeasonProfile {
   name: SeasonName;
   family: 'Spring' | 'Summer' | 'Autumn' | 'Winter';

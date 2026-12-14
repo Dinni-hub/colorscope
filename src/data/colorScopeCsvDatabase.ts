@@ -1,5 +1,12 @@
-import { OccasionId, SkinDepth, SkinToneId, Undertone } from '../types';
+import { HijabMode, OccasionId, SeasonName, SkinDepth, SkinToneId, Undertone } from '../types';
 import { splitCsvLine } from './makeupDatabase';
+import {
+  adaptMakeupTextForSeason,
+  evaluateColorAgainstSeason,
+  getSeasonReplacementColor,
+  isColorAvoidedForSeason,
+  SEASON_RULES,
+} from './seasonRules';
 
 export type MakeupLookStyle = 'Korean' | 'Chinese' | 'Arabian';
 export type CsvOutfitOccasion = 'Daily' | 'Ngampus' | 'Party' | 'Wedding' | 'Professional';
@@ -582,11 +589,53 @@ export interface MergedClothingColor {
 export function getRecommendedClothingColors(
   db: ColorScopeCsvDatabase,
   toneId: SkinToneId,
-  undertone: Undertone
+  undertone: Undertone,
+  season?: SeasonName
 ): {
   primary: MergedClothingColor[];
   all: MergedClothingColor[];
 } {
+  const buildSearch = (name: string) =>
+    `https://shopee.co.id/search?keyword=${encodeURIComponent(`baju wanita warna ${name}`)}`;
+
+  const mergedMap = new Map<string, MergedClothingColor>();
+  const normColorKey = (name: string) => name.toLowerCase().trim();
+
+  // 1. If a season is provided, SEASON_RULES[season] is the mandatory single source of truth
+  if (season) {
+    const rule = SEASON_RULES[season];
+    for (const sw of rule.primaryPalette) {
+      const key = normColorKey(sw.name);
+      if (!mergedMap.has(key)) {
+        mergedMap.set(key, {
+          warna: sw.name,
+          hex: sw.hex,
+          keywordShopee: `baju wanita warna ${sw.name}`,
+          linkShopee: buildSearch(sw.name),
+          fromSkinTone: true,
+          fromUndertone: true,
+          isDualMatch: true,
+          sourceLabel: `Palet Utama ${season}`,
+        });
+      }
+    }
+    for (const sw of rule.neutrals) {
+      const key = normColorKey(sw.name);
+      if (!mergedMap.has(key)) {
+        mergedMap.set(key, {
+          warna: sw.name,
+          hex: sw.hex,
+          keywordShopee: `baju wanita warna ${sw.name}`,
+          linkShopee: buildSearch(sw.name),
+          fromSkinTone: false,
+          fromUndertone: true,
+          isDualMatch: false,
+          sourceLabel: `Netral ${season}`,
+        });
+      }
+    }
+  }
+
   const skinToneRows = db.outfitColors.filter(
     (r) => r.tipePanduan === 'Per Skin Tone' && r.targetIds.includes(toneId)
   );
@@ -601,12 +650,14 @@ export function getRecommendedClothingColors(
       r.targetIds.some((t) => undertoneKeys.includes(t))
   );
 
-  const mergedMap = new Map<string, MergedClothingColor>();
-
-  const normColorKey = (name: string) =>
-    name.toLowerCase().replace(/\s+blue$|\s+green$|\s+yellow$/i, (m) => m).trim();
+  const allowColorForSeason = (warna: string, hex: string): boolean => {
+    if (!season) return true;
+    if (isColorAvoidedForSeason(season, warna, hex).avoided) return false;
+    return evaluateColorAgainstSeason(season, hex, warna).verdict === 'Cocok';
+  };
 
   for (const row of skinToneRows) {
+    if (!allowColorForSeason(row.warna, row.hexPerkiraan)) continue;
     const key = normColorKey(row.warna);
     const existing = mergedMap.get(key);
     if (!existing) {
@@ -618,18 +669,19 @@ export function getRecommendedClothingColors(
         fromSkinTone: true,
         fromUndertone: false,
         isDualMatch: false,
-        sourceLabel: 'Cocok untuk Skin Tone',
+        sourceLabel: season ? `Selaras ${season}` : 'Cocok untuk Skin Tone',
       });
     }
   }
 
   for (const row of undertoneRows) {
+    if (!allowColorForSeason(row.warna, row.hexPerkiraan)) continue;
     const key = normColorKey(row.warna);
     const existing = mergedMap.get(key);
     if (existing) {
       existing.fromUndertone = true;
       existing.isDualMatch = true;
-      existing.sourceLabel = 'Cocok di Skin Tone & Undertone';
+      if (!season) existing.sourceLabel = 'Cocok di Skin Tone & Undertone';
     } else {
       mergedMap.set(key, {
         warna: row.warna,
@@ -639,7 +691,7 @@ export function getRecommendedClothingColors(
         fromSkinTone: false,
         fromUndertone: true,
         isDualMatch: false,
-        sourceLabel: `Cocok untuk Undertone ${undertone}`,
+        sourceLabel: season ? `Selaras ${season}` : `Cocok untuk Undertone ${undertone}`,
       });
     }
   }
@@ -714,12 +766,60 @@ export interface OutfitInspirationLook {
   matchedItemCount: number;
 }
 
+function adaptItemForHijab(
+  namaItem: string,
+  detail: string
+): { namaItem: string; detail: string; adapted: boolean } {
+  const combined = `${namaItem} ${detail}`;
+  const isNonHijab =
+    /\b(mini|pendek|short|crop|tank\s*top|tanktop|tanpa lengan|sleeveless|bralette|spaghetti|off[\s-]?shoulder|slip\s*dress|tali tipis|kemben)\b/i.test(
+      combined
+    );
+  if (!isNonHijab) {
+    return { namaItem, detail, adapted: false };
+  }
+
+  let nextName = namaItem;
+  if (/mini\s*dress|slip\s*dress/i.test(nextName)) {
+    nextName = nextName.replace(/mini\s*dress|slip\s*dress/gi, 'Maxi Dress Lengan Panjang');
+  } else if (/rok\s*mini|mini\s*skirt/i.test(nextName)) {
+    nextName = nextName.replace(/rok\s*mini|mini\s*skirt/gi, 'Rok Panjang A-Line');
+  } else if (/celana\s*pendek|shorts?/i.test(nextName)) {
+    nextName = nextName.replace(/celana\s*pendek|shorts?/gi, 'Celana Kulot Panjang');
+  } else if (/tank\s*top|tanktop|bralette|crop\s*top|atasan tanpa lengan/i.test(nextName)) {
+    nextName = 'Blouse Lengan Panjang';
+  } else if (/crop/i.test(nextName)) {
+    nextName = nextName.replace(/\bcrop\b/gi, 'Lengan Panjang');
+  } else if (/pendek|mini|tanpa lengan|sleeveless|off[\s-]?shoulder/i.test(nextName)) {
+    nextName = nextName.replace(
+      /\b(pendek|mini|tanpa lengan|sleeveless|off[\s-]?shoulder)\b/gi,
+      'Panjang'
+    );
+  }
+
+  // Strip any leftover sleeveless/mini/short words so labels never contradict hijab styling
+  nextName = nextName
+    .replace(/\b(tanpa lengan|sleeveless|tali tipis|off[\s-]?shoulder|pendek|mini|short|crop)\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  const nextDetail = detail
+    .replace(/\b(mini|pendek|short|crop|tanpa lengan|sleeveless|tali tipis|off[\s-]?shoulder)\b/gi, 'lengan panjang / tertutup')
+    .replace(/(lengan panjang \/ tertutup)(\s+lengan panjang \/ tertutup)+/gi, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  return { namaItem: nextName, detail: nextDetail, adapted: true };
+}
+
 export function getOutfitInspirations(
   db: ColorScopeCsvDatabase,
   csvOccasion: CsvOutfitOccasion,
   undertone: Undertone,
   recommendedColors: MergedClothingColor[],
-  includeTraditional = false
+  includeTraditional = false,
+  season?: SeasonName,
+  hijabMode: HijabMode = 'non_hijab'
 ): OutfitInspirationLook[] {
   const byLook = new Map<string, OutfitInspirationItemRow[]>();
   for (const row of db.outfitInspirations) {
@@ -740,22 +840,54 @@ export function getOutfitInspirations(
     if (!first) continue;
 
     let matchedItemCount = 0;
-    const enrichedItems: InspoItemEnriched[] = itemsSorted.map((item) => {
+    const enrichedItems: InspoItemEnriched[] = itemsSorted.map((item, idx) => {
       const isInferredFromPhoto = item.statusData === 'terlihat di foto';
-      const itemColorLower = item.warna.toLowerCase();
+
+      let effectiveWarna = item.warna;
+      let effectiveHex = item.hexPerkiraan;
+      const hijabAdjusted =
+        hijabMode === 'hijab'
+          ? adaptItemForHijab(item.namaItem, item.detail)
+          : { namaItem: item.namaItem, detail: item.detail, adapted: false };
+      let effectiveNamaItem = hijabAdjusted.namaItem;
+      const effectiveDetail = hijabAdjusted.detail;
+      let effectiveLink = item.linkCariShopee;
+      let wasReplacedForSeason = false;
+
+      if (season && isColorAvoidedForSeason(season, item.warna, item.hexPerkiraan).avoided) {
+        const isMain = ['atasan', 'dress', 'outer'].includes(item.kategori.toLowerCase());
+        const replacement = getSeasonReplacementColor(
+          season,
+          item.warna,
+          item.hexPerkiraan,
+          isMain ? 'primary' : 'neutral',
+          idx
+        );
+        effectiveWarna = replacement.name;
+        effectiveHex = replacement.hex;
+        effectiveNamaItem = item.namaItem.replace(/\b(hitam|black|putih terang)\b/gi, replacement.name);
+        effectiveLink = `https://shopee.co.id/search?keyword=${encodeURIComponent(
+          `${effectiveNamaItem} ${replacement.name} wanita`
+        )}`;
+        wasReplacedForSeason = true;
+      }
+
+      const itemColorLower = effectiveWarna.toLowerCase();
       const matchedColor = primaryPalette.find(
         (c) =>
           itemColorLower.includes(c.warna.toLowerCase()) ||
-          hexDistance(item.hexPerkiraan, c.hex) <= 72
+          hexDistance(effectiveHex, c.hex) <= 72
       );
 
       const isNeutralEssential =
+        !season &&
         ['putih', 'white', 'hitam', 'black', 'nude', 'krem', 'cream', 'gading', 'ivory'].some(
           (n) => itemColorLower.includes(n)
         ) &&
         (item.kategori === 'tas' || item.kategori === 'sepatu_sandal' || item.kategori === 'aksesori');
 
-      const matchesRecommendedPalette = Boolean(matchedColor) || isNeutralEssential;
+      const matchesRecommendedPalette =
+        wasReplacedForSeason || Boolean(matchedColor) || isNeutralEssential;
       if (matchesRecommendedPalette) matchedItemCount++;
 
       let adjustmentSuggestion: InspoItemEnriched['adjustmentSuggestion'];
@@ -763,16 +895,21 @@ export function getOutfitInspirations(
         item.kategori.toLowerCase()
       );
       if (!matchesRecommendedPalette && isMainGarment && primaryPalette.length > 0) {
-        const bestAlt = primaryPalette[0];
+        const bestAlt = primaryPalette[idx % primaryPalette.length];
         adjustmentSuggestion = {
           recommendedColor: bestAlt.warna,
           recommendedHex: bestAlt.hex,
-          reason: `Saran penyesuaian: ${item.namaItem} dapat diganti ke nuansa ${bestAlt.warna} agar makin menyatu dengan warna rekomendasimu.`,
+          reason: `Saran penyesuaian: ${effectiveNamaItem} dapat diganti ke nuansa ${bestAlt.warna} agar selaras dengan palet ${season ?? 'rekomendasimu'}.`,
         };
       }
 
       return {
         ...item,
+        namaItem: effectiveNamaItem,
+        detail: effectiveDetail,
+        warna: effectiveWarna,
+        hexPerkiraan: effectiveHex,
+        linkCariShopee: effectiveLink,
         isInferredFromPhoto,
         matchesRecommendedPalette,
         adjustmentSuggestion,
@@ -857,12 +994,14 @@ export function getBestMakeupLookRecommendation(
   db: ColorScopeCsvDatabase,
   toneId: SkinToneId,
   undertone: Undertone,
-  occasion: OccasionId
+  occasion: OccasionId,
+  season?: SeasonName
 ): MakeupLookWithProducts | null {
   if (!db.loaded || db.makeupLooks.length === 0) return null;
 
   const targetRank = SKIN_TONE_META[toneId].rank;
   const isMediumOrDeeper = targetRank >= SKIN_TONE_META.medium.rank;
+  const seasonRule = season ? SEASON_RULES[season] : null;
 
   const occTokensMap: Record<OccasionId, string[]> = {
     Daily: ['sehari', 'daily', 'santai', 'kuliah', 'hangout'],
@@ -898,7 +1037,11 @@ export function getBestMakeupLookRecommendation(
     const occMatchCount = occTokens.filter((t) => cocokLower.includes(t)).length;
 
     let styleBias = 0;
-    if (occasion === 'Wedding' || occasion === 'Party') {
+    if (seasonRule?.makeupIntensity === 'soft') {
+      if (look.style === 'Korean') styleBias += 26;
+      else if (look.style === 'Chinese') styleBias += 6;
+      else if (look.style === 'Arabian') styleBias -= 22;
+    } else if (occasion === 'Wedding' || occasion === 'Party') {
       if (look.style === 'Arabian') styleBias += 18;
       else if (look.style === 'Chinese') styleBias += 8;
     } else if (occasion === 'Daily' || occasion === 'Ngampus' || occasion === 'Professional') {
@@ -933,6 +1076,9 @@ export function getBestMakeupLookRecommendation(
 
     return {
       ...look,
+      mata: season ? adaptMakeupTextForSeason(look.mata, 'mata', season) : look.mata,
+      pipi: season ? adaptMakeupTextForSeason(look.pipi, 'pipi', season) : look.pipi,
+      bibir: season ? adaptMakeupTextForSeason(look.bibir, 'bibir', season) : look.bibir,
       products: [],
       isDirectToneMatch,
       needsTanAdaptation,

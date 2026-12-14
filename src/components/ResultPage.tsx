@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronLeft, Info } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { SKIN_TONE_META } from '../data/colorScopeCsvDatabase';
 import { SEASON_PROFILES } from '../data/seasons';
 import { FaceAnalysisResult, SeasonName, SkinToneId } from '../types';
@@ -13,6 +13,7 @@ interface ResultPageProps {
   qualityScore?: number;
   faceAnalysis?: FaceAnalysisResult | null;
   onBack: () => void;
+  onGoHome: () => void;
   onNext: () => void;
 }
 
@@ -25,20 +26,21 @@ export function ResultPage({
   qualityScore = 90,
   faceAnalysis = null,
   onBack,
+  onGoHome,
   onNext,
 }: ResultPageProps) {
   const profile = SEASON_PROFILES[season];
   const [showTooltip, setShowTooltip] = React.useState(false);
 
   return (
-    <div className="max-w-lg md:max-w-2xl lg:max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col min-h-[calc(100dvh-2rem)]">
+    <div className="max-w-lg md:max-w-2xl lg:max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24 flex flex-col min-h-dvh">
       {/* Top nav */}
       <div className="flex items-center justify-between mb-4">
         <button
           type="button"
           onClick={onBack}
           aria-label="Kembali"
-          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer"
+          className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -47,7 +49,15 @@ export function ResultPage({
           alt="ColorScope"
           className="w-8 h-8 object-contain"
         />
-        <div className="w-[44px]" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={onGoHome}
+          aria-label="Kembali ke awal"
+          title="Kembali ke halaman awal"
+          className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
       </div>
 
       {/* Main simple result card */}
@@ -125,7 +135,7 @@ export function ResultPage({
           <div className="relative inline-flex items-center">
             <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#E8D9FB] text-xs font-semibold text-[#4A2574] tabular-nums">
               <span>
-                Estimasi {confidenceScore}% · Kualitas foto {qualityScore}%
+                Tingkat keyakinan hasil {confidenceScore}% · Kualitas foto {qualityScore}%
               </span>
               <button
                 type="button"

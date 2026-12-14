@@ -3,6 +3,7 @@ import {
   Camera,
   Check,
   ChevronLeft,
+  ChevronRight,
   Focus,
   Image as ImageIcon,
   ScanFace,
@@ -13,10 +14,11 @@ import { GradientIconBubble, SparklesSlashIcon } from './Icons';
 
 interface PhotoPageProps {
   onBack: () => void;
+  onGoHome: () => void;
   onPhotoReady: (dataUrl: string) => void;
 }
 
-export function PhotoPage({ onBack, onPhotoReady }: PhotoPageProps) {
+export function PhotoPage({ onBack, onGoHome, onPhotoReady }: PhotoPageProps) {
   const [consented, setConsented] = React.useState(false);
 
   // Live camera modal state
@@ -156,7 +158,7 @@ export function PhotoPage({ onBack, onPhotoReady }: PhotoPageProps) {
   };
 
   return (
-    <div className="max-w-lg md:max-w-2xl lg:max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col min-h-[calc(100dvh-2rem)]">
+    <div className="max-w-lg md:max-w-2xl lg:max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col min-h-dvh">
       {/* Top nav */}
       <div className="flex items-center justify-between mb-4 sm:mb-6">
         <button
@@ -166,7 +168,7 @@ export function PhotoPage({ onBack, onPhotoReady }: PhotoPageProps) {
             onBack();
           }}
           aria-label="Kembali"
-          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer"
+          className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -175,7 +177,18 @@ export function PhotoPage({ onBack, onPhotoReady }: PhotoPageProps) {
           alt="ColorScope"
           className="w-8 h-8 object-contain"
         />
-        <div className="w-[44px]" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={() => {
+            stopCameraStream();
+            onGoHome();
+          }}
+          aria-label="Kembali ke awal"
+          title="Kembali ke halaman awal"
+          className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
       </div>
 
       <div className="flex-1 flex flex-col lg:grid lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:gap-10">

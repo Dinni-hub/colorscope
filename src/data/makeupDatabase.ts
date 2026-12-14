@@ -2,6 +2,7 @@ import {
   BudgetTierId,
   MakeupProduct,
   MatchedMakeupProduct,
+  OccasionId,
   ProductStockStatus,
   SeasonName,
   SkinDepth,
@@ -15,7 +16,19 @@ import {
   SEASON_RULES,
 } from './seasonRules';
 
-export const DEFAULT_LAST_CHECKED = '2026-11-20';
+export const DEFAULT_LAST_CHECKED = '2026-12-13';
+
+function extractMakeupShopeeKey(rawUrl: string): string | null {
+  const m = (rawUrl || '').match(/(?:-i\.|\/product\/)(\d+)[./](\d+)/);
+  return m ? `${m[1]}.${m[2]}` : null;
+}
+
+export interface MakeupLiveOverride {
+  stockStatus: ProductStockStatus;
+  price?: number;
+  title?: string;
+  lastChecked?: string;
+}
 
 const shopeeSearch = (q: string) =>
   `https://shopee.co.id/search?keyword=${encodeURIComponent(q)}`;
@@ -127,6 +140,56 @@ export function deriveCompatibleSeasonsForMakeup(
   return Array.from(compatible);
 }
 
+function defaultMakeupFeature(brand: string, productName: string, category: string): string {
+  const key = `${brand} ${productName}`.toLowerCase();
+  if (key.includes('wardah') && key.includes('lip cream')) {
+    return 'Lip cream matte lembut dengan warna intens & nyaman seharian.';
+  }
+  if (key.includes('hanasui') && key.includes('mattedorable')) {
+    return 'Lip cream ringan bertekstur velvet matte yang tahan lama.';
+  }
+  if (key.includes('implora') && key.includes('urban')) {
+    return 'Lip cream matte pigmented, tekstur ringan & mudah diratakan.';
+  }
+  if (key.includes('emina') && key.includes('creamatte')) {
+    return 'Lip cream lembut dengan Vitamin E, hasil akhir matte halus.';
+  }
+  if (key.includes('glad2glow') && key.includes('lip serum')) {
+    return 'Lip serum melembapkan & memberi rona cerah alami pada bibir.';
+  }
+  if (key.includes('wardah') && key.includes('cream blush')) {
+    return 'Cream blush ringan, mudah dibaurkan & tahan lama di pipi.';
+  }
+  if (key.includes('hanasui') && key.includes('bouncy')) {
+    return 'Blush tekstur bouncy lembut dengan warna natural & buildable.';
+  }
+  if (key.includes('hanasui') && key.includes('perfect cheek')) {
+    return 'Blush powder praktis lengkap dengan puff untuk rona pipi segar.';
+  }
+  if (key.includes('emina') && key.includes('cheeklit')) {
+    return 'Cream blush ringan yang menyatu lembut untuk rona alami.';
+  }
+  if (key.includes('skintific') && key.includes('cushion')) {
+    return 'Cushion high coverage dengan SPF 35 PA++++, hasil halus & tahan lama.';
+  }
+  if (key.includes('glad2glow') && key.includes('cushion')) {
+    return 'Cushion ringan minim oksidasi dengan hasil glowing sehat.';
+  }
+  if (key.includes('wardah') && key.includes('perfect glow')) {
+    return 'Cushion SPF 33 PA++ hasil healthy glow yang menyatu di kulit.';
+  }
+  if (key.includes('wardah') && key.includes('cloud cushion')) {
+    return 'Cushion efek 5D blur yang lembut, ringan & meratakan tekstur kulit.';
+  }
+  if (key.includes('maybelline') && key.includes('fit me')) {
+    return 'Foundation matte oil-control 16 jam & membantu menyamarkan pori.';
+  }
+  if (key.includes('wardah') && key.includes('velvet powder')) {
+    return 'Powder foundation SPF 20 PA+++ bertekstur halus & ringan.';
+  }
+  return `${category} ${brand} yang selaras dengan palet warna pribadimu.`;
+}
+
 export function enrichMakeupProduct(raw: RawMakeupProductInput): MakeupProduct {
   const directUrl = isDirectProductUrl(raw.shopee_url) ? raw.shopee_url.trim() : '';
   const fallbackSearch = shopeeSearch(
@@ -136,6 +199,7 @@ export function enrichMakeupProduct(raw: RawMakeupProductInput): MakeupProduct {
 
   return {
     ...raw,
+    feature: raw.feature?.trim() || defaultMakeupFeature(raw.brand, raw.product_name, raw.category),
     colorName: raw.shade_name,
     colorHex: raw.shade_hex,
     compatibleSeasons,
@@ -161,8 +225,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Light Summer',
     feature: '',
-    price: 65946,
-    shopee_url: 'https://id.shp.ee/vGvEw68k',
+    price: 60000,
+    shopee_url: 'https://shopee.co.id/product/59763733/8378258321',
     image_url: '/assets/products/makeup/wardah-lip-cream.webp',
   },
   {
@@ -176,8 +240,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Light Summer',
     feature: '',
-    price: 71000,
-    shopee_url: 'https://id.shp.ee/vGvEw68k',
+    price: 60000,
+    shopee_url: 'https://shopee.co.id/product/59763733/8378258321',
     image_url: '/assets/products/makeup/wardah-lip-cream.webp',
   },
   {
@@ -191,8 +255,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Soft Summer',
     feature: '',
-    price: 72500,
-    shopee_url: 'https://id.shp.ee/vGvEw68k',
+    price: 60000,
+    shopee_url: 'https://shopee.co.id/product/59763733/8378258321',
     image_url: '/assets/products/makeup/wardah-lip-cream.webp',
   },
   {
@@ -206,8 +270,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Soft Autumn',
     feature: '',
-    price: 72500,
-    shopee_url: 'https://id.shp.ee/vGvEw68k',
+    price: 60000,
+    shopee_url: 'https://shopee.co.id/product/59763733/8378258321',
     image_url: '/assets/products/makeup/wardah-lip-cream.webp',
   },
   {
@@ -221,8 +285,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Soft Autumn',
     feature: '',
-    price: 72500,
-    shopee_url: 'https://id.shp.ee/vGvEw68k',
+    price: 60000,
+    shopee_url: 'https://shopee.co.id/product/59763733/8378258321',
     image_url: '/assets/products/makeup/wardah-lip-cream.webp',
   },
   {
@@ -236,8 +300,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'True Winter',
     feature: '',
-    price: 72500,
-    shopee_url: 'https://id.shp.ee/vGvEw68k',
+    price: 60000,
+    shopee_url: 'https://shopee.co.id/product/59763733/8378258321',
     image_url: '/assets/products/makeup/wardah-lip-cream.webp',
   },
   {
@@ -251,8 +315,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Bright Winter',
     feature: '',
-    price: 72500,
-    shopee_url: 'https://id.shp.ee/vGvEw68k',
+    price: 60000,
+    shopee_url: 'https://shopee.co.id/product/59763733/8378258321',
     image_url: '/assets/products/makeup/wardah-lip-cream.webp',
   },
   {
@@ -266,8 +330,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Soft Autumn',
     feature: '',
-    price: 66500,
-    shopee_url: 'https://id.shp.ee/vGvEw68k',
+    price: 60000,
+    shopee_url: 'https://shopee.co.id/product/59763733/8378258321',
     image_url: '/assets/products/makeup/wardah-lip-cream.webp',
   },
   {
@@ -281,7 +345,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Light Summer',
     feature: '',
-    price: 30000,
+    price: 21500,
     shopee_url: 'https://shopee.co.id/HANASUI-Mattedorable-Lip-Cream-4g-i.102101116.7039084612',
     image_url: '/assets/products/makeup/hanasui-lip-cream.png',
   },
@@ -296,7 +360,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Deep Autumn',
     feature: '',
-    price: 30000,
+    price: 21500,
     shopee_url: 'https://shopee.co.id/HANASUI-Mattedorable-Lip-Cream-4g-i.102101116.7039084612',
     image_url: '/assets/products/makeup/hanasui-lip-cream.png',
   },
@@ -311,8 +375,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Soft Summer',
     feature: '',
-    price: 25000,
-    shopee_url: 'https://shopee.co.id/IMPLORA-URBAN-LIP-CREAM-MATTE-NEW-20-SHADES-i.256232347.5843746535',
+    price: 18500,
+    shopee_url: 'https://shopee.co.id/IMPLORA-Urban-Lip-Cream-Matte-i.200270414.17112973894',
     image_url: '/assets/products/makeup/implora-lip-cream.jpg',
   },
   {
@@ -326,8 +390,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'True Autumn',
     feature: '',
-    price: 25000,
-    shopee_url: 'https://shopee.co.id/IMPLORA-URBAN-LIP-CREAM-MATTE-NEW-20-SHADES-i.256232347.5843746535',
+    price: 18500,
+    shopee_url: 'https://shopee.co.id/IMPLORA-Urban-Lip-Cream-Matte-i.200270414.17112973894',
     image_url: '/assets/products/makeup/implora-lip-cream.jpg',
   },
   {
@@ -341,7 +405,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Soft Summer',
     feature: '',
-    price: 47500,
+    price: 44000,
     shopee_url: 'https://shopee.co.id/Emina-Creamatte-Matte-Lip-Cream-15-Warna-Baru-Lipstik-Cair-i.80688875.6413833967',
     image_url: '/assets/products/makeup/emina-creamatte.jpg',
   },
@@ -356,7 +420,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Soft Autumn',
     feature: '',
-    price: 47500,
+    price: 44000,
     shopee_url: 'https://shopee.co.id/Emina-Creamatte-Matte-Lip-Cream-15-Warna-Baru-Lipstik-Cair-i.80688875.6413833967',
     image_url: '/assets/products/makeup/emina-creamatte.jpg',
   },
@@ -371,7 +435,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'True Autumn',
     feature: '',
-    price: 52000,
+    price: 44000,
     shopee_url: 'https://shopee.co.id/Emina-Creamatte-Matte-Lip-Cream-15-Warna-Baru-Lipstik-Cair-i.80688875.6413833967',
     image_url: '/assets/products/makeup/emina-creamatte.jpg',
   },
@@ -387,7 +451,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Light Summer',
     feature: '',
-    price: 59000,
+    price: 39000,
     shopee_url: 'https://shopee.co.id/GLAD2GLOW-BRIGHTENING-LIP-SERUM-i.1045272002.55050941394',
     image_url: '/assets/products/makeup/g2g-lip-serum.png',
   },
@@ -402,7 +466,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Soft Summer',
     feature: '',
-    price: 59000,
+    price: 39000,
     shopee_url: 'https://shopee.co.id/GLAD2GLOW-BRIGHTENING-LIP-SERUM-i.1045272002.55050941394',
     image_url: '/assets/products/makeup/g2g-lip-serum.png',
   },
@@ -417,7 +481,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Light Spring',
     feature: '',
-    price: 59000,
+    price: 39000,
     shopee_url: 'https://shopee.co.id/GLAD2GLOW-BRIGHTENING-LIP-SERUM-i.1045272002.55050941394',
     image_url: '/assets/products/makeup/g2g-lip-serum.png',
   },
@@ -433,8 +497,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Light Summer',
     feature: '',
-    price: 63000,
-    shopee_url: 'https://id.shp.ee/V7FbnYXK',
+    price: 48000,
+    shopee_url: 'https://shopee.co.id/product/59763733/11150825741',
     image_url: '/assets/products/makeup/wardah-cream-blush.png',
   },
   {
@@ -448,8 +512,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Warm Spring',
     feature: '',
-    price: 63000,
-    shopee_url: 'https://id.shp.ee/V7FbnYXK',
+    price: 48000,
+    shopee_url: 'https://shopee.co.id/product/59763733/11150825741',
     image_url: '/assets/products/makeup/wardah-cream-blush.png',
   },
   {
@@ -463,8 +527,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'True Winter',
     feature: '',
-    price: 62370,
-    shopee_url: 'https://id.shp.ee/V7FbnYXK',
+    price: 48000,
+    shopee_url: 'https://shopee.co.id/product/59763733/11150825741',
     image_url: '/assets/products/makeup/wardah-cream-blush.png',
   },
   {
@@ -478,8 +542,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'True Autumn',
     feature: '',
-    price: 62370,
-    shopee_url: 'https://id.shp.ee/V7FbnYXK',
+    price: 48000,
+    shopee_url: 'https://shopee.co.id/product/59763733/11150825741',
     image_url: '/assets/products/makeup/wardah-cream-blush.png',
   },
   {
@@ -493,8 +557,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Light Spring',
     feature: '',
-    price: 62370,
-    shopee_url: 'https://id.shp.ee/V7FbnYXK',
+    price: 48000,
+    shopee_url: 'https://shopee.co.id/product/59763733/11150825741',
     image_url: '/assets/products/makeup/wardah-cream-blush.png',
   },
   {
@@ -508,8 +572,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Light Summer',
     feature: '',
-    price: 54000,
-    shopee_url: 'https://id.shp.ee/V7FbnYXK',
+    price: 48000,
+    shopee_url: 'https://shopee.co.id/product/59763733/11150825741',
     image_url: '/assets/products/makeup/wardah-cream-blush.png',
   },
   {
@@ -523,7 +587,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Light Summer',
     feature: '',
-    price: 43200,
+    price: 39000,
     shopee_url: 'https://shopee.co.id/HANASUI-Next-Level-Bouncy-Blush-i.3025270.26131207172',
     image_url: '/assets/products/makeup/hanasui-bouncy-blush.jpg',
   },
@@ -538,7 +602,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'True Autumn',
     feature: '',
-    price: 43200,
+    price: 39000,
     shopee_url: 'https://shopee.co.id/HANASUI-Next-Level-Bouncy-Blush-i.3025270.26131207172',
     image_url: '/assets/products/makeup/hanasui-bouncy-blush.jpg',
   },
@@ -553,7 +617,7 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'All',
     seasons: 'Light Summer',
     feature: '',
-    price: 35000,
+    price: 30000,
     shopee_url: 'https://shopee.co.id/Hanasui-Perfect-Cheek-Blush-i.4328902.19276072283',
     image_url: '/assets/products/makeup/hanasui-perfect-cheek.png',
   },
@@ -584,8 +648,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Kuning langsat',
     seasons: 'Light Summer',
     feature: '',
-    price: 127200,
-    shopee_url: 'https://shopee.co.id/Skintific-Cover-All-Perfect-Cushion-i.137267878.24852953999',
+    price: 109000,
+    shopee_url: 'https://shopee.co.id/SKINTIFIC-Cover-All-Perfect-Cushion-Cushion-Full-Coverage-Ringan-Oil-Control-Tahan-Lama-Menyamarkan-Pori-Noda-Cocok-untuk-Kulit-Berminyak-Normal-i.68111.21953304823',
     image_url: '/assets/products/makeup/skintific-cushion.png',
   },
   {
@@ -599,8 +663,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Kuning langsat',
     seasons: 'Light Summer',
     feature: '',
-    price: 127200,
-    shopee_url: 'https://shopee.co.id/Skintific-Cover-All-Perfect-Cushion-i.137267878.24852953999',
+    price: 109000,
+    shopee_url: 'https://shopee.co.id/SKINTIFIC-Cover-All-Perfect-Cushion-Cushion-Full-Coverage-Ringan-Oil-Control-Tahan-Lama-Menyamarkan-Pori-Noda-Cocok-untuk-Kulit-Berminyak-Normal-i.68111.21953304823',
     image_url: '/assets/products/makeup/skintific-cushion.png',
   },
   {
@@ -614,8 +678,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Sawo matang',
     seasons: 'Light Spring',
     feature: '',
-    price: 127200,
-    shopee_url: 'https://shopee.co.id/Skintific-Cover-All-Perfect-Cushion-Spf35-Pa-03-Petal-11G-i.30736001.19667729161',
+    price: 109000,
+    shopee_url: 'https://shopee.co.id/SKINTIFIC-Cover-All-Perfect-Cushion-Cushion-Full-Coverage-Ringan-Oil-Control-Tahan-Lama-Menyamarkan-Pori-Noda-Cocok-untuk-Kulit-Berminyak-Normal-i.68111.21953304823',
     image_url: '/assets/products/makeup/skintific-cushion.png',
   },
   {
@@ -629,8 +693,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Sawo matang',
     seasons: 'Soft Autumn',
     feature: '',
-    price: 127200,
-    shopee_url: 'https://shopee.co.id/Skintific-Cover-All-Perfect-Cushion-i.137267878.24852953999',
+    price: 109000,
+    shopee_url: 'https://shopee.co.id/SKINTIFIC-Cover-All-Perfect-Cushion-Cushion-Full-Coverage-Ringan-Oil-Control-Tahan-Lama-Menyamarkan-Pori-Noda-Cocok-untuk-Kulit-Berminyak-Normal-i.68111.21953304823',
     image_url: '/assets/products/makeup/skintific-cushion.png',
   },
   {
@@ -644,8 +708,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Kuning langsat',
     seasons: 'Light Summer',
     feature: '',
-    price: 99000,
-    shopee_url: 'https://shopee.co.id/-New-Launch-Glad2Glow-Perfect-Cover-Glow-Cushion-Cushion-Foundation-Brightening-dengan-High-Coverage-Tahan-12-Jam-Tekstur-Ringan-Wajah-Glowing-Minim-Oksidasi-glad2glow-i.1653644778.43276894545',
+    price: 69000,
+    shopee_url: 'https://shopee.co.id/Glad2Glow-Perfect-Cover-Cushion-Natural-Matte-Finish-i.8077122.27909124499',
     image_url: '/assets/products/makeup/g2g-cushion.jpg',
   },
   {
@@ -659,8 +723,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Kuning langsat',
     seasons: 'Light Spring',
     feature: '',
-    price: 99000,
-    shopee_url: 'https://shopee.co.id/-New-Launch-Glad2Glow-Perfect-Cover-Glow-Cushion-Cushion-Foundation-Brightening-dengan-High-Coverage-Tahan-12-Jam-Tekstur-Ringan-Wajah-Glowing-Minim-Oksidasi-glad2glow-i.1653644778.43276894545',
+    price: 69000,
+    shopee_url: 'https://shopee.co.id/Glad2Glow-Perfect-Cover-Cushion-Natural-Matte-Finish-i.8077122.27909124499',
     image_url: '/assets/products/makeup/g2g-cushion.jpg',
   },
   {
@@ -674,8 +738,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Gelap',
     seasons: 'Deep Autumn',
     feature: '',
-    price: 99000,
-    shopee_url: 'https://shopee.co.id/-New-Launch-Glad2Glow-Perfect-Cover-Glow-Cushion-Cushion-Foundation-Brightening-dengan-High-Coverage-Tahan-12-Jam-Tekstur-Ringan-Wajah-Glowing-Minim-Oksidasi-glad2glow-i.1653644778.43276894545',
+    price: 69000,
+    shopee_url: 'https://shopee.co.id/Glad2Glow-Perfect-Cover-Cushion-Natural-Matte-Finish-i.8077122.27909124499',
     image_url: '/assets/products/makeup/g2g-cushion.jpg',
   },
   {
@@ -689,8 +753,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Kuning langsat',
     seasons: 'Light Summer',
     feature: '',
-    price: 105000,
-    shopee_url: 'https://shopee.co.id/FULLPACK-Wardah-Colorfit-Perfect-Glow-Cushion-Tahan-Lama-Hingga-12-Jam-Dilengkapi-SPF-33-PA-Hasil-Akhir-Glowing-dan-Menyatu-Dengan-Warna-Kulit-High-Coverage-i.1085320429.22289595033',
+    price: 99000,
+    shopee_url: 'https://shopee.co.id/Wardah-Colorfit-Perfect-Glow-Cushion-15-g-Tahan-Lama-Hingga-12-Jam-Dilengkapi-SPF-33-PA-Hasil-Akhir-Glowing-dan-Menyatu-Dengan-Warna-Kulit-High-Coverage-i.186214521.23566085075',
     image_url: '/assets/products/makeup/wardah-glow-cushion.png',
   },
   {
@@ -704,8 +768,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Kuning langsat',
     seasons: 'Light Summer',
     feature: '',
-    price: 105000,
-    shopee_url: 'https://shopee.co.id/FULLPACK-Wardah-Colorfit-Perfect-Glow-Cushion-Tahan-Lama-Hingga-12-Jam-Dilengkapi-SPF-33-PA-Hasil-Akhir-Glowing-dan-Menyatu-Dengan-Warna-Kulit-High-Coverage-i.1085320429.22289595033',
+    price: 99000,
+    shopee_url: 'https://shopee.co.id/Wardah-Colorfit-Perfect-Glow-Cushion-15-g-Tahan-Lama-Hingga-12-Jam-Dilengkapi-SPF-33-PA-Hasil-Akhir-Glowing-dan-Menyatu-Dengan-Warna-Kulit-High-Coverage-i.186214521.23566085075',
     image_url: '/assets/products/makeup/wardah-glow-cushion.png',
   },
   {
@@ -719,8 +783,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Kuning langsat',
     seasons: 'Light Summer',
     feature: '',
-    price: 105000,
-    shopee_url: 'https://shopee.co.id/Wardah-Colorfit-5D-Blur-Cloud-Cushion-i.4356338.45801184612',
+    price: 110000,
+    shopee_url: 'https://shopee.co.id/Wardah-Colorfit-Perfect-Glow-Cushion-Full-Pack-Refill-Pack-Perfect-Glow-Cushion-i.123172907.19926364348',
     image_url: '/assets/products/makeup/wardah-cloud-cushion.webp',
   },
   {
@@ -734,8 +798,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Sawo matang',
     seasons: 'Soft Autumn',
     feature: '',
-    price: 105000,
-    shopee_url: 'https://shopee.co.id/Wardah-Colorfit-5D-Blur-Cloud-Cushion-i.4356338.45801184612',
+    price: 110000,
+    shopee_url: 'https://shopee.co.id/Wardah-Colorfit-Perfect-Glow-Cushion-Full-Pack-Refill-Pack-Perfect-Glow-Cushion-i.123172907.19926364348',
     image_url: '/assets/products/makeup/wardah-cloud-cushion.webp',
   },
   // Foundation
@@ -750,8 +814,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Kuning langsat',
     seasons: 'Light Summer',
     feature: '',
-    price: 121700,
-    shopee_url: 'https://id.shp.ee/kotu5ZTq',
+    price: 113000,
+    shopee_url: 'https://shopee.co.id/product/62582411/1022858222',
     image_url: '/assets/products/makeup/maybelline-fitme.webp',
   },
   {
@@ -765,8 +829,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Sawo matang',
     seasons: 'Warm Spring',
     feature: '',
-    price: 117100,
-    shopee_url: 'https://id.shp.ee/kotu5ZTq',
+    price: 113000,
+    shopee_url: 'https://shopee.co.id/product/62582411/1022858222',
     image_url: '/assets/products/makeup/maybelline-fitme.webp',
   },
   {
@@ -780,8 +844,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Sawo matang',
     seasons: 'Soft Autumn',
     feature: '',
-    price: 117600,
-    shopee_url: 'https://id.shp.ee/kotu5ZTq',
+    price: 113000,
+    shopee_url: 'https://shopee.co.id/product/62582411/1022858222',
     image_url: '/assets/products/makeup/maybelline-fitme.webp',
   },
   {
@@ -795,8 +859,8 @@ const RAW_DEFAULT_MAKEUP_PRODUCTS: RawMakeupProductInput[] = [
     skin_depth: 'Kuning langsat',
     seasons: 'Light Summer',
     feature: '',
-    price: 75000,
-    shopee_url: 'https://shopee.co.id/Wardah-Colorfit-Velvet-Powder-Foundation-i.187117294.9044308062',
+    price: 65000,
+    shopee_url: 'https://shopee.co.id/Wardah-Colorfit-Velvet-Powder-Foundation-Spf20-Bedak-Padat-Tahan-Lama-Hingga-12-Jam-Hasil-Matte-Coverage-Natural-Makeup-Cocok-Dipakai-dengan-Cushion-i.115869562.20458576762',
     image_url: '/assets/products/makeup/wardah-velvet-powder.png',
   },
 ];
@@ -948,23 +1012,81 @@ function scoreSeasonMatch(product: MakeupProduct, targetSeason: SeasonName): num
   return 0;
 }
 
+function scoreOccasionMakeupFit(
+  product: MakeupProduct,
+  occasion?: OccasionId
+): number {
+  if (!occasion) return 0;
+  const cat = product.category.toLowerCase();
+  const text = `${product.product_name} ${product.shade_name}`.toLowerCase();
+
+  if (occasion === 'Ngampus' || occasion === 'Daily') {
+    let score = 0;
+    if (cat.includes('lip serum') || cat.includes('lip tint')) score += 28;
+    else if (cat.includes('cushion')) score += 24;
+    else if (cat.includes('powder') || text.includes('powder')) score += 22;
+    else if (cat.includes('blush')) score += 18;
+    else if (cat.includes('lip cream')) score += 10;
+
+    // Fresh natural everyday shades shine for campus; bold party reds/plums rank lower
+    if (/rose|pink|nude|mauve|peach|strawberry|dusty|blush|latte|coral/i.test(text)) {
+      score += 12;
+    }
+    if (/ruby|plum|brick|classy|fit me/i.test(text)) {
+      score -= 22;
+    }
+    return score;
+  }
+
+  if (occasion === 'Party' || occasion === 'Wedding') {
+    let score = 0;
+    if (cat.includes('foundation') || cat.includes('cushion')) score += 22;
+    if (cat.includes('lip cream')) score += 20;
+    if (/ruby|plum|berry|mauve|brick|velvet|glow/i.test(text)) score += 14;
+    return score;
+  }
+
+  if (occasion === 'Professional') {
+    let score = 0;
+    if (cat.includes('powder') || cat.includes('cushion')) score += 20;
+    if (cat.includes('lip cream') || cat.includes('blush')) score += 16;
+    if (/nude|mauve|rose|latte|dusty|velvet/i.test(text)) score += 12;
+    if (/ruby/i.test(text)) score -= 12;
+    return score;
+  }
+
+  if (occasion === 'Vacation' || occasion === 'Date night') {
+    let score = 0;
+    if (cat.includes('lip serum') || cat.includes('lip tint')) score += 24;
+    if (cat.includes('powder') || cat.includes('blush')) score += 16;
+    if (text.includes('fit me')) score -= 18;
+    return score;
+  }
+
+  return 0;
+}
+
 export function getMakeupRecommendations(
   products: MakeupProduct[],
   season: SeasonName,
   skinDepth: SkinDepth,
   budgetId: BudgetTierId,
-  statusOverrides?: Record<string, { stockStatus: ProductStockStatus; lastChecked?: string }>
+  statusOverrides?: Record<string, MakeupLiveOverride>,
+  occasion?: OccasionId
 ): MatchedMakeupProduct[] {
   const profile = SEASON_PROFILES[season];
   const rule = SEASON_RULES[season];
   const budget = BUDGET_TIERS.find((b) => b.id === budgetId) ?? BUDGET_TIERS[0];
+  const strictUnder100k = budgetId === 'under_100k';
 
-  // Apply live admin link-check status overrides
+  // Apply live Shopee stock & price overrides (keyed by product id or shopId.itemId)
   const effectiveProducts: MakeupProduct[] = products.map((p) => {
-    const ov = statusOverrides?.[p.id];
+    const key = extractMakeupShopeeKey(p.productUrl || p.shopee_url);
+    const ov = statusOverrides?.[p.id] ?? (key ? statusOverrides?.[key] : undefined);
     if (!ov) return p;
     return {
       ...p,
+      price: typeof ov.price === 'number' && ov.price > 0 ? ov.price : p.price,
       stockStatus: ov.stockStatus,
       lastChecked: ov.lastChecked || p.lastChecked,
     };
@@ -988,7 +1110,10 @@ export function getMakeupRecommendations(
     // MANDATORY FILTER 1: Must belong to user's season
     if (!item.compatibleSeasons.includes(season)) continue;
 
-    // MANDATORY FILTER 2: Color makeup must NOT violate season avoidColors or intensity
+    // MANDATORY FILTER 2: Strict under 100k budget cap when user chooses < Rp100rb
+    if (strictUnder100k && item.price >= 100000) continue;
+
+    // MANDATORY FILTER 3: Color makeup must NOT violate season avoidColors or intensity
     if (norm.sectionKey !== 'wajah') {
       if (isColorAvoidedForSeason(season, item.colorName, item.colorHex).avoided) {
         continue;
@@ -1017,16 +1142,10 @@ export function getMakeupRecommendations(
     }
   }
 
-  const orderedCategoryKeys = [
-    'foundation',
-    'cushion',
-    'powder',
-    'eyeliner',
-    'blush',
-    'lip_cream',
-    'lip_tint',
-    'lip_serum',
-  ];
+  const orderedCategoryKeys =
+    occasion === 'Ngampus' || occasion === 'Daily'
+      ? ['cushion', 'foundation', 'powder', 'blush', 'lip_serum', 'lip_tint', 'lip_cream', 'eyeliner']
+      : ['foundation', 'cushion', 'powder', 'eyeliner', 'blush', 'lip_cream', 'lip_tint', 'lip_serum'];
 
   const results: MatchedMakeupProduct[] = [];
 
@@ -1038,11 +1157,16 @@ export function getMakeupRecommendations(
       const seasonScore = scoreSeasonMatch(product, season);
       const undertoneScore = scoreUndertoneMatch(product.undertone, profile.undertone);
       const depthScore = scoreSkinDepthMatch(product.skin_depth, skinDepth);
+      const occasionScore = scoreOccasionMakeupFit(product, occasion);
       const hasDirectLinkBonus = isDirectProductUrl(product.productUrl) ? 12 : 0;
-      const totalMatch = seasonScore + undertoneScore + depthScore + hasDirectLinkBonus;
-      const withinBudget = product.price <= budget.maxPrice;
+      const totalMatch =
+        seasonScore + undertoneScore + depthScore + occasionScore + hasDirectLinkBonus;
+      const withinBudget = strictUnder100k
+        ? product.price < 100000
+        : product.price <= budget.maxPrice;
       const inPreferredBand =
-        product.price >= budget.minPrice && product.price <= budget.maxPrice;
+        product.price >= budget.minPrice &&
+        (strictUnder100k ? product.price < 100000 : product.price <= budget.maxPrice);
       return { product, totalMatch, withinBudget, inPreferredBand };
     };
 
@@ -1073,7 +1197,9 @@ export function getMakeupRecommendations(
         return dA - dB;
       });
       chosenProduct = nearestByColor[0];
-      overBudget = chosenProduct.price > budget.maxPrice;
+      overBudget = strictUnder100k
+        ? chosenProduct.price >= 100000
+        : chosenProduct.price > budget.maxPrice;
       replacedFromName = `${idealTop.brand} ${idealTop.product_name} (${idealTop.shade_name})`;
     } else {
       const withinBudgetItems = scored.filter((s) => s.withinBudget);
@@ -1109,4 +1235,113 @@ export function getMakeupRecommendations(
 
   return results;
 }
+
+/**
+ * Returns 6-12 strictly season-compatible, occasion-fit, available makeup cards so the responsive grid
+ * (2 cols mobile, 4 cols tablet, 6 cols laptop) is always well-balanced across Wajah, Pipi, and Bibir.
+ */
+export function getMakeupGridRecommendations(
+  products: MakeupProduct[],
+  season: SeasonName,
+  skinDepth: SkinDepth,
+  budgetId: BudgetTierId,
+  maxItems = 12,
+  statusOverrides?: Record<string, MakeupLiveOverride>,
+  occasion?: OccasionId
+): MatchedMakeupProduct[] {
+  const core = getMakeupRecommendations(
+    products,
+    season,
+    skinDepth,
+    budgetId,
+    statusOverrides,
+    occasion
+  );
+  const pickedIds = new Set(core.map((m) => m.product.id));
+  const profile = SEASON_PROFILES[season];
+  const rule = SEASON_RULES[season];
+  const budget = BUDGET_TIERS.find((b) => b.id === budgetId) ?? BUDGET_TIERS[0];
+  const strictUnder100k = budgetId === 'under_100k';
+
+  const extras: Array<{ item: MatchedMakeupProduct; score: number }> = [];
+
+  for (const raw of products) {
+    if (pickedIds.has(raw.id)) continue;
+    const key = extractMakeupShopeeKey(raw.productUrl || raw.shopee_url);
+    const ov = statusOverrides?.[raw.id] ?? (key ? statusOverrides?.[key] : undefined);
+    const item: MakeupProduct = ov
+      ? {
+          ...raw,
+          price: typeof ov.price === 'number' && ov.price > 0 ? ov.price : raw.price,
+          stockStatus: ov.stockStatus,
+          lastChecked: ov.lastChecked || raw.lastChecked,
+        }
+      : raw;
+
+    if (item.stockStatus !== 'tersedia') continue;
+    if (!item.compatibleSeasons.includes(season)) continue;
+    if (strictUnder100k && item.price >= 100000) continue;
+
+    const norm = normalizeCategory(item.category);
+    if (!norm) continue;
+
+    if (norm.sectionKey !== 'wajah') {
+      if (isColorAvoidedForSeason(season, item.colorName, item.colorHex).avoided) continue;
+      if (
+        norm.sectionKey === 'mata' &&
+        rule.makeupIntensity === 'soft' &&
+        /hitam|black|jet/i.test(`${item.shade_name} ${item.product_name}`)
+      ) {
+        continue;
+      }
+    }
+
+    const seasonScore = scoreSeasonMatch(item, season);
+    const undertoneScore = scoreUndertoneMatch(item.undertone, profile.undertone);
+    const depthScore = scoreSkinDepthMatch(item.skin_depth, skinDepth);
+    const occasionScore = scoreOccasionMakeupFit(item, occasion);
+    const directBonus = isDirectProductUrl(item.productUrl) ? 14 : 0;
+    const inPreferredBand =
+      item.price >= budget.minPrice &&
+      (strictUnder100k ? item.price < 100000 : item.price <= budget.maxPrice);
+    const budgetBonus = inPreferredBand
+      ? 40
+      : item.price <= budget.maxPrice
+        ? 22
+        : -30;
+
+    extras.push({
+      item: {
+        product: item,
+        sectionKey: norm.sectionKey,
+        categoryLabel: norm.label,
+        overBudget: strictUnder100k ? item.price >= 100000 : item.price > budget.maxPrice,
+      },
+      score: seasonScore + undertoneScore + depthScore + occasionScore + directBonus + budgetBonus,
+    });
+  }
+
+  extras.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.item.product.price - b.item.product.price;
+  });
+
+  const combined = core.filter(
+    (m) =>
+      m.product.stockStatus === 'tersedia' &&
+      (!strictUnder100k || m.product.price < 100000)
+  );
+  const targetCount = Math.max(6, maxItems);
+  for (const entry of extras) {
+    if (combined.length >= targetCount) break;
+    if (entry.item.product.stockStatus !== 'tersedia') continue;
+    combined.push(entry.item);
+  }
+
+  // Prefer multiples of 6 (6 or 12) when available so 2/4/6 grids have crisp full rows
+  if (combined.length >= 12) return combined.slice(0, 12);
+  if (combined.length >= 6) return combined.slice(0, 6);
+  return combined;
+}
+
 

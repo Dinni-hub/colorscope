@@ -1,32 +1,42 @@
 import React from 'react';
-import { AlertCircle, ChevronLeft, Focus, RotateCcw, ScanFace, Sun } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Focus, RotateCcw, ScanFace, Sun } from 'lucide-react';
 import { QualityReport } from '../types';
 import { GradientIconBubble } from './Icons';
 
 export function PhotoPreviewPage({
   photoUrl,
   onRetake,
+  onGoHome,
   onConfirm,
 }: {
   photoUrl: string;
   onRetake: () => void;
+  onGoHome: () => void;
   onConfirm: () => void;
 }) {
   return (
-    <div className="max-w-lg md:max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col min-h-[calc(100dvh-2rem)]">
+    <div className="max-w-lg md:max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col min-h-dvh">
       <div className="flex items-center justify-between mb-5">
         <button
           type="button"
           onClick={onRetake}
           aria-label="Kembali"
-          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer"
+          className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
         <h1 className="font-display text-lg sm:text-xl font-bold text-[#2D1645]">
           Pratinjau foto
         </h1>
-        <div className="w-[44px]" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={onGoHome}
+          aria-label="Kembali ke awal"
+          title="Kembali ke halaman awal"
+          className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center rounded-full bg-[#FFFBF9] border border-[#E8D9FB] text-[#4A2574] hover:bg-[#F5EDFF] transition-colors cursor-pointer"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
       </div>
 
       <div className="bg-[#FFFBF9] border border-[#E8D9FB] rounded-3xl p-4 sm:p-6 shadow-sm mb-6 flex-1 flex flex-col items-center justify-center">

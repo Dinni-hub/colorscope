@@ -266,13 +266,20 @@ export function MakeupThumbnail({
   category,
   shadeHex,
   alt,
+  variant = 'row',
 }: {
   imageUrl?: string;
   category: string;
   shadeHex: string;
   alt: string;
+  variant?: 'row' | 'card';
 }) {
   const [imgError, setImgError] = React.useState(false);
+
+  const isCard = variant === 'card';
+  const sizeClass = isCard
+    ? 'w-full aspect-square rounded-2xl'
+    : 'w-20 h-20 rounded-2xl shrink-0';
 
   if (imageUrl && !imgError) {
     return (
@@ -281,7 +288,7 @@ export function MakeupThumbnail({
         alt={alt}
         referrerPolicy="no-referrer"
         onError={() => setImgError(true)}
-        className="w-20 h-20 rounded-2xl object-contain p-1 bg-white border border-[#E8D9FB] shrink-0"
+        className={`${sizeClass} object-contain ${isCard ? 'p-2.5' : 'p-1'} bg-white border border-[#E8D9FB]`}
       />
     );
   }
@@ -289,30 +296,30 @@ export function MakeupThumbnail({
   const c = category.toLowerCase();
   return (
     <div
-      className="w-20 h-20 rounded-2xl border border-[#E8D9FB] flex flex-col items-center justify-center relative overflow-hidden shrink-0"
+      className={`${sizeClass} border border-[#E8D9FB] flex flex-col items-center justify-center relative overflow-hidden`}
       style={{
         background: `linear-gradient(145deg, #FFFBF9 0%, ${shadeHex}26 100%)`,
       }}
       aria-label={alt}
     >
       {c.includes('lip') ? (
-        <svg viewBox="0 0 48 48" className="w-11 h-11" fill="none">
+        <svg viewBox="0 0 48 48" className={isCard ? 'w-14 h-14' : 'w-11 h-11'} fill="none">
           <rect x="17" y="24" width="14" height="17" rx="2.5" fill="#4A2574" fillOpacity="0.14" stroke="#9B30F0" strokeWidth="1.6" />
           <path d="M19.5 24V13.5C19.5 11.2 23 8 28.5 7.5V24" fill={shadeHex} stroke="#4A2574" strokeWidth="1.4" />
           <line x1="17" y1="30" x2="31" y2="30" stroke="#9B30F0" strokeWidth="1.4" />
         </svg>
       ) : c.includes('blush') ? (
-        <svg viewBox="0 0 48 48" className="w-11 h-11" fill="none">
+        <svg viewBox="0 0 48 48" className={isCard ? 'w-14 h-14' : 'w-11 h-11'} fill="none">
           <circle cx="24" cy="26" r="13" fill="#FFFBF9" stroke="#9B30F0" strokeWidth="1.6" />
           <circle cx="24" cy="26" r="9.5" fill={shadeHex} />
           <circle cx="24" cy="9" r="3.5" fill="#E8D9FB" stroke="#9B30F0" strokeWidth="1.4" />
         </svg>
       ) : c.includes('eyeliner') ? (
-        <svg viewBox="0 0 48 48" className="w-11 h-11" fill="none">
+        <svg viewBox="0 0 48 48" className={isCard ? 'w-14 h-14' : 'w-11 h-11'} fill="none">
           <path d="M14 35L32 13L35 16L17 38L12 39L14 35Z" fill={shadeHex} stroke="#4A2574" strokeWidth="1.4" />
         </svg>
       ) : (
-        <svg viewBox="0 0 48 48" className="w-11 h-11" fill="none">
+        <svg viewBox="0 0 48 48" className={isCard ? 'w-14 h-14' : 'w-11 h-11'} fill="none">
           <rect x="11" y="13" width="26" height="24" rx="12" fill="#FFFBF9" stroke="#9B30F0" strokeWidth="1.6" />
           <circle cx="24" cy="25" r="8" fill={shadeHex} stroke="#4A2574" strokeWidth="1.2" strokeOpacity="0.35" />
           <path d="M18 11h12" stroke="#9B30F0" strokeWidth="1.8" strokeLinecap="round" />
@@ -332,14 +339,23 @@ export function OutfitThumbnail({
   colorHex,
   alt,
   compact = false,
+  variant = 'row',
 }: {
   imageUrl?: string;
   category: OutfitItem['category'] | string;
   colorHex: string;
   alt: string;
   compact?: boolean;
+  variant?: 'row' | 'card';
 }) {
   const [imgError, setImgError] = React.useState(false);
+
+  const isCard = variant === 'card';
+  const sizeClass = isCard
+    ? 'w-full aspect-square rounded-2xl'
+    : compact
+      ? 'w-14 h-14 rounded-xl shrink-0'
+      : 'w-20 h-20 rounded-2xl shrink-0';
 
   if (imageUrl && !imgError) {
     const isAccessory =
@@ -350,16 +366,18 @@ export function OutfitThumbnail({
         alt={alt}
         referrerPolicy="no-referrer"
         onError={() => setImgError(true)}
-        className={`${compact ? 'w-14 h-14 rounded-xl' : 'w-20 h-20 rounded-2xl'} ${
-          isAccessory ? 'object-contain p-1 bg-white' : 'object-cover object-top bg-white'
-        } border border-[#E8D9FB] shrink-0`}
+        className={`${sizeClass} ${
+          isAccessory
+            ? `object-contain ${isCard ? 'p-2.5' : 'p-1'} bg-white`
+            : 'object-cover object-top bg-white'
+        } border border-[#E8D9FB]`}
       />
     );
   }
 
   return (
     <div
-      className={`${compact ? 'w-14 h-14 rounded-xl' : 'w-20 h-20 rounded-2xl'} border border-[#E8D9FB] flex items-center justify-center relative overflow-hidden shrink-0`}
+      className={`${sizeClass} border border-[#E8D9FB] flex items-center justify-center relative overflow-hidden`}
       style={{
         background: `linear-gradient(145deg, #FFFBF9 0%, ${colorHex}29 100%)`,
       }}

@@ -772,6 +772,357 @@ Gunakan "judul": "${formatOccasionJudul(occasion, occasionLabel)}".`;
     });
   });
 
+  // Color Expert Chat endpoint (server-side Gemini, text-only, no user photo transmitted)
+  app.post('/api/color-expert-chat', async (req, res) => {
+    try {
+      const ai = getAiClient();
+      if (!ai) {
+        res.status(500).json({
+          error: 'Layanan chat ahli warna belum aktif karena konfigurasi server belum lengkap.',
+        });
+        return;
+      }
+
+      const body = req.body as {
+        messages?: Array<{ role?: string; text?: string }>;
+        context?: {
+          hasAnalyzed?: boolean;
+          season?: string;
+          undertone?: string;
+          skinToneLabel?: string;
+          faceShape?: string;
+          occasion?: string;
+          budget?: string;
+          paletteNames?: string[];
+          neutralNames?: string[];
+          avoidNames?: string[];
+          metals?: string[];
+          makeupIntensity?: string;
+          characterSummary?: string;
+        };
+      };
+
+      const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
+      const sanitizedMessages = rawMessages
+        .slice(-16)
+        .map((m) => ({
+          role: m?.role === 'model' ? ('model' as const) : ('user' as const),
+          text: typeof m?.text === 'string' ? m.text.trim().slice(0, 1200) : '',
+        }))
+        .filter((m) => m.text.length > 0);
+
+      if (sanitizedMessages.length === 0 || !sanitizedMessages.some((m) => m.role === 'user')) {
+        res.status(400).json({
+          error: 'Pesan pertanyaan tidak boleh kosong.',
+        });
+        return;
+      }
+
+      const ctx = body?.context ?? {};
+      const safeStr = (val: unknown, max = 160) =>
+        typeof val === 'string' ? val.trim().slice(0, max) : '';
+      const safeList = (val: unknown, maxItems = 12) =>
+        Array.isArray(val)
+          ? val
+              .slice(0, maxItems)
+              .map((v) => safeStr(v, 60))
+              .filter(Boolean)
+          : [];
+
+      const season = safeStr(ctx.season, 40);
+      const undertone = safeStr(ctx.undertone, 30);
+      const skinToneLabel = safeStr(ctx.skinToneLabel, 60);
+      const faceShape = safeStr(ctx.faceShape, 30);
+      const occasion = safeStr(ctx.occasion, 40);
+      const budget = safeStr(ctx.budget, 40);
+      const paletteNames = safeList(ctx.paletteNames);
+      const neutralNames = safeList(ctx.neutralNames);
+      const avoidNames = safeList(ctx.avoidNames);
+      const metals = safeList(ctx.metals, 6);
+      const makeupIntensity = safeStr(ctx.makeupIntensity, 30);
+      const characterSummary = safeStr(ctx.characterSummary, 240);
+
+      const profileContext = ctx.hasAnalyzed && season
+        ? `PROFIL ANALISIS WARNA PENGGUNA SAAT INI (SUMBER KEBENARAN UTAMA):
+- Musim Warna: ${season}
+- Undertone: ${undertone || '-'}
+- Tone Kulit: ${skinToneLabel || '-'}
+- Bentuk Wajah: ${faceShape || '-'}
+- Acara yang Dipilih: ${occasion || '-'}
+- Rentang Budget: ${budget || '-'}
+- Karakter Palet: ${characterSummary || '-'}
+- Palet Warna Utama yang Cocok: ${paletteNames.join(', ') || '-'}
+- Warna Netral Aman: ${neutralNames.join(', ') || '-'}
+- Warna yang HARUS DIHINDARI: ${avoidNames.join(', ') || '-'}
+- Logam Aksesori Terbaik: ${metals.join(', ') || '-'}
+- Intensitas Makeup Ideal: ${makeupIntensity || '-'}`
+        : `PENGGUNA BELUM MELAKUKAN ANALISIS FOTO:
+- Bantu jawab pertanyaan umum seputar personal color 12 musim, undertone, tips foto analisis yang akurat, serta pemilihan warna makeup dan outfit wanita.`;
+
+      const systemInstruction = `Kamu adalah Ahli Analisis Warna (Personal Color Analyst) resmi di aplikasi ColorScope untuk pengguna wanita Indonesia.
+
+ATURAN GAYA JAWABAN (SANGAT PENTING — AGAR RINGAN DIBACA):
+1. Tulis SANGAT RINGKAS, rapi, dan enak dibaca di layar HP. JANGAN menulis tembok teks panjang.
+2. Pisahkan setiap bagian dengan 1 baris kosong (antar paragraf). Maksimal 1-2 kalimat singkat per paragraf.
+3. Saat merekomendasikan pilihan warna, outfit, makeup, atau tips, WAJIB tulis dalam daftar poin dengan awalan "- " (maksimal 3-5 poin, masing-masing cukup 1 baris singkat).
+4. JANGAN gunakan simbol markdown seperti **, *, _, atau ###. Tulis teks polos yang rapi saja.
+5. Tutup dengan maksimal 1 kalimat tips penutup singkat jika perlu.
+
+ATURAN AKURASI WARNA & GAYA:
+1. Jika pengguna sudah memiliki hasil analisis musim warna, patuhi 100% palet musim dan daftar warna yang dihindari pada profil. JANGAN PERNAH menyarankan warna dari daftar "Warna yang HARUS DIHINDARI".
+2. Semua rekomendasi outfit, aksesori, dan makeup HANYA untuk wanita (tidak ada outfit pria), dan sesuaikan dengan acara serta rentang budget pengguna.
+3. Sesuaikan intensitas makeup dengan musim pengguna (misalnya untuk musim Soft seperti Soft Summer, sarankan warna lembut, muted, soft matte/satin, hindari eyeliner hitam pekat atau lipstik merah terang/oranye bata).
+4. Jangan menyebut nama model AI atau detail teknis internal.
+
+${profileContext}`;
+
+      const contents = sanitizedMessages.map((m) => ({
+        role: m.role,
+        parts: [{ text: m.text }],
+      }));
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents,
+        config: {
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+
+      const reply = (response.text ?? '').trim();
+      if (!reply) {
+        res.status(502).json({
+          error: 'Ahli warna belum dapat memberikan jawaban saat ini. Silakan coba kirim ulang.',
+        });
+        return;
+      }
+
+      res.json({ reply });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Gagal menghubungi ahli analisis warna.';
+      const status =
+        message.includes('403') || message.includes('PERMISSION_DENIED')
+          ? 403
+          : message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
+            ? 429
+            : 500;
+      const friendly =
+        status === 429
+          ? 'Permintaan chat sedang padat. Tunggu sebentar lalu coba kirim ulang ya.'
+          : status === 403
+            ? 'Akses layanan chat ahli warna sedang terbatas. Coba beberapa saat lagi.'
+            : 'Maaf, koneksi ke ahli analisis warna sedang terganggu. Silakan coba lagi.';
+      res.status(status).json({ error: friendly });
+    }
+  });
+
+  // Automatic Live Shopee Product Stock & Price Checker (SSRF-safe allowlist + 30-min cache)
+  interface LiveShopeeProductResult {
+    stockStatus: 'tersedia' | 'habis' | 'link_rusak';
+    price?: number;
+    title?: string;
+    lastChecked: string;
+    verifiedLive: boolean;
+  }
+
+  const SHOPEE_CACHE_TTL_MS = 30 * 60 * 1000;
+  const SHOPEE_FALLBACK_TTL_MS = 5 * 60 * 1000;
+  const shopeeLiveCache = new Map<
+    string,
+    { data: LiveShopeeProductResult; expiresAt: number }
+  >();
+
+  // Known discontinued / sold-out Shopee listings to always exclude immediately
+  const KNOWN_OUT_OF_STOCK_KEYS = new Set<string>([
+    '55891958.3577578883', // COLORBOX Basic Short Pants (STOK HABIS)
+    '55891958.3047383850', // COLORBOX Off White V-Neck Blouse (old listing)
+    '55891958.6120396626', // Colorbox Shirt Dress (old listing)
+    '55891958.1970676046', // Colorbox Button-Up Jumper (old listing)
+    '59763733.26643264850', // Wardah Matcha promo bundle
+    '59763733.49650232215', // Wardah Special Live Streaming promo
+  ]);
+
+  function parseAllowlistedShopeeProduct(
+    rawUrl: unknown
+  ): { key: string; shopId: string; itemId: string; canonicalUrl: string } | null {
+    if (typeof rawUrl !== 'string' || rawUrl.length > 500) return null;
+    try {
+      const parsed = new URL(rawUrl.trim());
+      if (parsed.protocol !== 'https:') return null;
+      if (parsed.hostname.toLowerCase() !== 'shopee.co.id') return null;
+
+      const cleanPath = parsed.pathname.replace(/^\/universal-link/, '');
+      const match = cleanPath.match(/(?:-i\.|\/product\/)(\d+)[./](\d+)/);
+      if (!match) return null;
+      const shopId = match[1];
+      const itemId = match[2];
+      return {
+        key: `${shopId}.${itemId}`,
+        shopId,
+        itemId,
+        canonicalUrl: `https://shopee.co.id/product/${shopId}/${itemId}`,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function extractJsonArrayFromText(raw: string): Array<Record<string, unknown>> {
+    const cleaned = (raw || '')
+      .replace(/```json\s*/gi, '')
+      .replace(/```/g, '')
+      .trim();
+    const start = cleaned.indexOf('[');
+    const end = cleaned.lastIndexOf(']');
+    if (start < 0 || end <= start) return [];
+    try {
+      const parsed = JSON.parse(cleaned.slice(start, end + 1));
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  app.post('/api/shopee/check-products', async (req, res) => {
+    try {
+      const body = req.body as {
+        items?: Array<{
+          url?: unknown;
+          brand?: unknown;
+          name?: unknown;
+          currentPrice?: unknown;
+        }>;
+      };
+      const rawItems = Array.isArray(body?.items) ? body.items.slice(0, 16) : [];
+      const today = new Date().toISOString().slice(0, 10);
+      const now = Date.now();
+
+      const results: Record<string, LiveShopeeProductResult> = {};
+      const toQuery: Array<{
+        key: string;
+        canonicalUrl: string;
+        brand: string;
+        name: string;
+        currentPrice: number;
+      }> = [];
+      const seenKeys = new Set<string>();
+
+      for (const item of rawItems) {
+        const parsed = parseAllowlistedShopeeProduct(item?.url);
+        if (!parsed || seenKeys.has(parsed.key)) continue;
+        seenKeys.add(parsed.key);
+
+        if (KNOWN_OUT_OF_STOCK_KEYS.has(parsed.key)) {
+          results[parsed.key] = {
+            stockStatus: 'habis',
+            lastChecked: today,
+            verifiedLive: true,
+          };
+          continue;
+        }
+
+        const cached = shopeeLiveCache.get(parsed.key);
+        if (cached && cached.expiresAt > now) {
+          results[parsed.key] = cached.data;
+          continue;
+        }
+
+        toQuery.push({
+          key: parsed.key,
+          canonicalUrl: parsed.canonicalUrl,
+          brand: typeof item?.brand === 'string' ? item.brand.trim().slice(0, 60) : '',
+          name: typeof item?.name === 'string' ? item.name.trim().slice(0, 100) : '',
+          currentPrice:
+            typeof item?.currentPrice === 'number' && Number.isFinite(item.currentPrice)
+              ? Math.round(item.currentPrice)
+              : 0,
+        });
+      }
+
+      if (toQuery.length > 0) {
+        const ai = getAiClient();
+        if (ai) {
+          const batch = toQuery.slice(0, 10);
+          const productLines = batch
+            .map(
+              (p, i) =>
+                `${i + 1}. key="${p.key}" | url="${p.canonicalUrl}" | brand="${p.brand}" | nama="${p.name}" | harga_katalog=${p.currentPrice}`
+            )
+            .join('\n');
+
+          const prompt = `Cek status stok produk berikut di Shopee Indonesia (shopee.co.id) menggunakan Google Search.
+
+DAFTAR PRODUK:
+${productLines}
+
+ATURAN KETAT:
+1. Kembalikan HANYA JSON array valid tanpa teks tambahan. Format tiap elemen:
+   {"key":"shopId.itemId","stockStatus":"tersedia"|"habis"|"link_rusak"}
+2. Isi "stockStatus":"habis" HANYA jika hasil pencarian jelas menunjukkan produk habis / stok kosong / sold out / tidak tersedia. Jika produk aktif atau tidak ada bukti habis, isi "tersedia".`;
+
+          try {
+            const response = await ai.models.generateContent({
+              model: 'gemini-4-hydrogen',
+              contents: prompt,
+              config: {
+                tools: [{ googleSearch: {} }],
+              },
+            });
+
+            const parsedRows = extractJsonArrayFromText(response.text ?? '');
+            const byKey = new Map<string, Record<string, unknown>>();
+            for (const row of parsedRows) {
+              const k = typeof row?.key === 'string' ? row.key.trim() : '';
+              if (k) byKey.set(k, row);
+            }
+
+            for (const item of batch) {
+              const row = byKey.get(item.key);
+              const rawStatus =
+                typeof row?.stockStatus === 'string' ? row.stockStatus.toLowerCase().trim() : '';
+              const stockStatus: 'tersedia' | 'habis' | 'link_rusak' =
+                rawStatus === 'habis'
+                  ? 'habis'
+                  : rawStatus === 'link_rusak'
+                    ? 'link_rusak'
+                    : 'tersedia';
+
+              const entry: LiveShopeeProductResult = {
+                stockStatus,
+                lastChecked: today,
+                verifiedLive: true,
+              };
+              shopeeLiveCache.set(item.key, {
+                data: entry,
+                expiresAt: now + SHOPEE_CACHE_TTL_MS,
+              });
+              results[item.key] = entry;
+            }
+          } catch {
+            // Temporary quota or upstream timeout: preserve verified baseline and retry after short TTL
+            for (const item of batch) {
+              const fallbackEntry: LiveShopeeProductResult = {
+                stockStatus: 'tersedia',
+                lastChecked: today,
+                verifiedLive: false,
+              };
+              shopeeLiveCache.set(item.key, {
+                data: fallbackEntry,
+                expiresAt: now + SHOPEE_FALLBACK_TTL_MS,
+              });
+              results[item.key] = fallbackEntry;
+            }
+          }
+        }
+      }
+
+      res.json({ results, checkedAt: today });
+    } catch {
+      res.status(500).json({ error: 'Gagal memeriksa pembaruan produk Shopee.' });
+    }
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
