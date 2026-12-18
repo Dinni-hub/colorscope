@@ -39,8 +39,8 @@ export function PhotoPreviewPage({
         </button>
       </div>
 
-      <div className="bg-[#FFFBF9] border border-[#E8D9FB] rounded-3xl p-4 sm:p-6 shadow-sm mb-6 flex-1 flex flex-col items-center justify-center">
-        <div className="w-full max-w-xs sm:max-w-sm aspect-[3/4] rounded-2xl overflow-hidden border border-[#E8D9FB] bg-[#F5EDFF]">
+      <div className="bg-[#F2D8E2] border border-[#DFBDCB] rounded-3xl p-4 sm:p-6 shadow-sm mb-6 flex-1 flex flex-col items-center justify-center">
+        <div className="w-full max-w-xs sm:max-w-sm aspect-[3/4] rounded-2xl overflow-hidden border border-[#DFBDCB] bg-[#F8E9EF]">
           <img
             src={photoUrl}
             alt="Foto pilihanmu"
@@ -124,9 +124,9 @@ export function QualityAlertPage({
 
   return (
     <div className="max-w-lg md:max-w-xl mx-auto px-4 sm:px-6 py-8 flex flex-col justify-center min-h-[calc(100dvh-2rem)]">
-      <div className="bg-[#FFFBF9] border border-[#E8D9FB] rounded-3xl p-5 sm:p-6 shadow-sm">
+      <div className="bg-[#F2D8E2] border border-[#DFBDCB] rounded-3xl p-5 sm:p-6 shadow-sm">
         <div className="flex items-center gap-4 mb-4">
-          <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-[#F3E8FF] to-[#FFE1D6] border border-[#E8D9FB] flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-[#F3E8FF] to-[#FFE1D6] border border-[#DFBDCB] flex items-center justify-center shrink-0 overflow-hidden">
             <img
               src="/assets/aistudio/mascot_surprised_8a658678.png"
               alt="Maskot memberi tahu kualitas foto"
@@ -143,13 +143,13 @@ export function QualityAlertPage({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 p-3 rounded-2xl bg-white border border-[#E8D9FB] mb-4">
+        <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#F8E9EF] border border-[#E5C7D4] mb-4">
           <img
             src={photoUrl}
             alt="Foto kamu"
-            className="w-14 h-14 rounded-xl object-cover border border-[#E8D9FB] shrink-0"
+            className="w-14 h-14 rounded-xl object-cover border border-[#E5C7D4] shrink-0"
           />
-          <p className="text-xs text-[#5E4878] leading-relaxed">
+          <p className="text-xs text-[#4A2574] leading-relaxed">
             {repeatRequired
               ? 'Saran perbaikan: hadap depan, cahaya alami, tanpa filter, rambut dari wajah.'
               : 'Beberapa hal ini memengaruhi pembacaan undertone kulit pada fotomu:'}
@@ -160,7 +160,7 @@ export function QualityAlertPage({
           {displayReasons.map((reason) => (
             <div
               key={reason}
-              className="flex items-center gap-3 bg-white border border-[#E8D9FB] rounded-2xl px-3.5 py-2.5"
+              className="flex items-center gap-3 bg-[#F8E9EF] border border-[#E5C7D4] rounded-2xl px-3.5 py-2.5"
             >
               <GradientIconBubble size="sm">
                 {getReasonIcon(reason)}

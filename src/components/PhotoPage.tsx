@@ -222,8 +222,8 @@ export function PhotoPage({ onBack, onGoHome, onPhotoReady }: PhotoPageProps) {
           <label
             className={`rounded-2xl p-4 sm:p-5 border transition-all flex items-start gap-3.5 cursor-pointer mb-6 ${
               consented
-                ? 'bg-[#FAF5FF] border-[#9B30F0] shadow-[0_0_0_3px_rgba(155,48,240,0.12)]'
-                : 'bg-[#FFFBF9] border-[#E8D9FB]'
+                ? 'bg-[#F7E5EC] border-[#9B30F0] shadow-[0_0_0_3px_rgba(155,48,240,0.12)]'
+                : 'bg-[#F2D8E2] border-[#DFBDCB]'
             }`}
           >
             <input
@@ -368,14 +368,14 @@ export function PhotoPage({ onBack, onGoHome, onPhotoReady }: PhotoPageProps) {
       {/* Gallery Confirmation Bottom Sheet */}
       {galleryPreviewUrl && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center">
-          <div className="w-full max-w-md bg-[#FFFBF9] rounded-t-3xl sm:rounded-3xl p-5 border border-[#E8D9FB] shadow-xl">
-            <div className="w-10 h-1.5 bg-[#E8D9FB] rounded-full mx-auto mb-4 sm:hidden" />
+          <div className="w-full max-w-md bg-[#F2D8E2] rounded-t-3xl sm:rounded-3xl p-5 border border-[#DFBDCB] shadow-xl">
+            <div className="w-10 h-1.5 bg-[#DFBDCB] rounded-full mx-auto mb-4 sm:hidden" />
 
             <div className="flex items-center gap-4 mb-4">
               <img
                 src={galleryPreviewUrl}
                 alt="Pratinjau foto galeri"
-                className="w-20 h-20 rounded-2xl object-cover border border-[#E8D9FB] shrink-0"
+                className="w-20 h-20 rounded-2xl object-cover border border-[#DFBDCB] shrink-0"
               />
               <p className="text-sm font-medium text-[#2D1645] leading-snug">
                 Pastikan fotomu tanpa makeup, wajah terlihat jelas, dan tidak blur
@@ -384,19 +384,19 @@ export function PhotoPage({ onBack, onGoHome, onPhotoReady }: PhotoPageProps) {
 
             {/* 3 small icons */}
             <div className="grid grid-cols-3 gap-2 mb-5">
-              <div className="flex flex-col items-center text-center gap-1.5 bg-white border border-[#E8D9FB] rounded-xl py-2.5 px-2">
+              <div className="flex flex-col items-center text-center gap-1.5 bg-[#F8E9EF] border border-[#E5C7D4] rounded-xl py-2.5 px-2">
                 <GradientIconBubble size="sm">
                   <SparklesSlashIcon className="w-4 h-4" />
                 </GradientIconBubble>
                 <span className="text-[11px] font-medium text-[#4A2574]">Tanpa makeup</span>
               </div>
-              <div className="flex flex-col items-center text-center gap-1.5 bg-white border border-[#E8D9FB] rounded-xl py-2.5 px-2">
+              <div className="flex flex-col items-center text-center gap-1.5 bg-[#F8E9EF] border border-[#E5C7D4] rounded-xl py-2.5 px-2">
                 <GradientIconBubble size="sm">
                   <ScanFace className="w-4 h-4" />
                 </GradientIconBubble>
                 <span className="text-[11px] font-medium text-[#4A2574]">Wajah jelas</span>
               </div>
-              <div className="flex flex-col items-center text-center gap-1.5 bg-white border border-[#E8D9FB] rounded-xl py-2.5 px-2">
+              <div className="flex flex-col items-center text-center gap-1.5 bg-[#F8E9EF] border border-[#E5C7D4] rounded-xl py-2.5 px-2">
                 <GradientIconBubble size="sm">
                   <Focus className="w-4 h-4" />
                 </GradientIconBubble>

@@ -83,8 +83,8 @@ export function OccasionBudgetPage({
                 onClick={() => onSelectOccasion(occ.id)}
                 className={`min-h-[56px] rounded-2xl p-3 flex items-center gap-2.5 text-left transition-all cursor-pointer border ${
                   active
-                    ? 'bg-[#FAF5FF] border-[#9B30F0] shadow-[0_0_0_3px_rgba(155,48,240,0.16)]'
-                    : 'bg-[#FFFBF9] border-[#E8D9FB] hover:bg-[#FAF5FF]'
+                    ? 'bg-[#F8E9EF] border-[#9B30F0] shadow-[0_0_0_3px_rgba(155,48,240,0.16)]'
+                    : 'bg-[#F2D8E2] border-[#DFBDCB] hover:bg-[#F7E5EC]'
                 }`}
               >
                 <GradientIconBubble size="sm">
@@ -120,8 +120,8 @@ export function OccasionBudgetPage({
                 onClick={() => onSelectBudget(tier.id)}
                 className={`min-h-[64px] rounded-2xl p-3.5 flex sm:flex-col items-center sm:items-start gap-3 sm:gap-2 text-left transition-all cursor-pointer border ${
                   active
-                    ? 'bg-[#FAF5FF] border-[#9B30F0] shadow-[0_0_0_3px_rgba(155,48,240,0.16)]'
-                    : 'bg-[#FFFBF9] border-[#E8D9FB] hover:bg-[#FAF5FF]'
+                    ? 'bg-[#F8E9EF] border-[#9B30F0] shadow-[0_0_0_3px_rgba(155,48,240,0.16)]'
+                    : 'bg-[#F2D8E2] border-[#DFBDCB] hover:bg-[#F7E5EC]'
                 }`}
               >
                 <GradientIconBubble size="sm">

@@ -52,11 +52,11 @@ export function ColorScopeVerticalCard({
           1. Kiri: Foto User | Kanan: Undertone, Season, Tone Kulit, Bentuk Wajah, Acara yang Dipilih
           2. Palet Terbaik
           3. Warna yang Harus Dihindari */}
-      <article className="bg-[#FFFBF9] border-2 border-[#E8D9FB] rounded-[28px] p-3.5 sm:p-6 shadow-md space-y-4 sm:space-y-5">
+      <article className="bg-[#F2D8E2] border-2 border-[#DFBDCB] rounded-[28px] p-3.5 sm:p-6 shadow-md space-y-4 sm:space-y-5">
         {/* A. FOTO KIRI + DETAIL ANALISIS KANAN */}
         <div className="grid grid-cols-[108px_1fr] sm:grid-cols-[164px_1fr] md:grid-cols-[188px_1fr] gap-3 sm:gap-5 items-stretch sm:items-center">
           {/* Kiri: Foto user */}
-          <div className="w-full h-full min-h-[168px] sm:h-auto sm:min-h-0 sm:aspect-[3/4] rounded-2xl overflow-hidden bg-neutral-100 border border-[#E8D9FB] shadow-2xs">
+          <div className="w-full h-full min-h-[168px] sm:h-auto sm:min-h-0 sm:aspect-[3/4] rounded-2xl overflow-hidden bg-neutral-100 border border-[#DFBDCB] shadow-2xs">
             {photoUrl ? (
               <img
                 src={photoUrl}
@@ -89,7 +89,7 @@ export function ColorScopeVerticalCard({
               )}
             </div>
 
-            <dl className="rounded-2xl bg-white border border-[#EAE0FA] px-2.5 py-0.5 sm:px-4 sm:py-1.5 divide-y divide-[#F3ECFD]">
+            <dl className="rounded-2xl bg-[#F8E9EF] border border-[#E5C7D4] px-2.5 py-0.5 sm:px-4 sm:py-1.5 divide-y divide-[#ECD3DE]">
               <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-3 py-1.5 sm:py-2">
                 <dt className="text-[10px] sm:text-xs font-semibold sm:font-medium text-[#7B6596] shrink-0">
                   Undertone
@@ -130,7 +130,7 @@ export function ColorScopeVerticalCard({
         </div>
 
         {/* B. PALET TERBAIK */}
-        <section className="rounded-2xl bg-white border border-[#E8D9FB] p-4 sm:p-5 space-y-4">
+        <section className="rounded-2xl bg-[#F8E9EF] border border-[#E5C7D4] p-4 sm:p-5 space-y-4">
           <div>
             <h2 className="text-xs font-extrabold uppercase tracking-wide text-[#8860BB] mb-2.5">
               Palet Terbaik untuk {season}
@@ -154,7 +154,7 @@ export function ColorScopeVerticalCard({
           </div>
 
           {/* C. WARNA-WARNA YANG HARUS DIHINDARI */}
-          <div className="pt-3 border-t border-[#E8D9FB]/70">
+          <div className="pt-3 border-t border-[#E5C7D4]/80">
             <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#B4462A] mb-2">
               Warna yang Harus Dihindari
             </h3>
@@ -162,7 +162,7 @@ export function ColorScopeVerticalCard({
               {seasonExt.avoidColors4.map((sw) => (
                 <div
                   key={sw.hex}
-                  className="flex items-center gap-2 rounded-xl bg-[#FFF8F6] border border-[#FFD6C8] p-2 sm:p-2.5"
+                  className="flex items-center gap-2 rounded-xl bg-[#F9E4E8] border border-[#E2B9C2] p-2 sm:p-2.5"
                 >
                   <span
                     className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg shrink-0 border border-black/10"
@@ -172,25 +172,25 @@ export function ColorScopeVerticalCard({
                     <div className="text-[10px] sm:text-[11px] font-bold text-[#2D1645] truncate">
                       {sw.name}
                     </div>
-                    <div className="text-[9.5px] text-[#7B6596]">{sw.hex}</div>
+                    <div className="text-[9.5px] text-[#5E4878]">{sw.hex}</div>
                   </div>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[#E8D9FB]/70 flex flex-wrap items-center justify-between gap-2">
+          <div className="pt-3 border-t border-[#E5C7D4]/80 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#4F1D65]">
               Aksesoris yang Cocok:
             </span>
-            <span className="text-xs font-semibold text-[#6B5488]">
+            <span className="text-xs font-semibold text-[#5E4878]">
               {seasonExt.metals}
             </span>
           </div>
         </section>
 
         {/* FOOTER */}
-        <footer className="pt-2 border-t border-[#E8D9FB] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B5488]">
+        <footer className="pt-2 border-t border-[#DFBDCB] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5E4878]">
           <span className="font-bold text-[#4F1D65]">Color Scope</span>
           <span>
             {todayFormatted} · Harga dapat berubah

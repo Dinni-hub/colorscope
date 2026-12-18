@@ -117,7 +117,7 @@ export function TipsPage({ onBack, onNext }: TipsPageProps) {
               {tips.map((tip) => (
                 <div
                   key={tip.title}
-                  className="bg-[#FFFBF9] border border-[#E8D9FB] rounded-2xl p-2.5 sm:p-3.5 flex items-center gap-3 shadow-2xs"
+                  className="bg-[#F2D8E2] border border-[#DFBDCB] rounded-2xl p-2.5 sm:p-3.5 flex items-center gap-3 shadow-2xs"
                 >
                   <span className="sm:hidden shrink-0">
                     <GradientIconBubble size="sm">{tip.icon}</GradientIconBubble>

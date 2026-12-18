@@ -61,7 +61,7 @@ export function ResultPage({
       </div>
 
       {/* Main simple result card */}
-      <div className="relative bg-[#FFFBF9] border border-[#E8D9FB] rounded-3xl p-5 sm:p-7 lg:p-8 shadow-sm overflow-visible mb-4">
+      <div className="relative bg-[#F2D8E2] border border-[#DFBDCB] rounded-3xl p-5 sm:p-7 lg:p-8 shadow-sm overflow-visible mb-4">
         {/* Mascot analysis in corner of the card */}
         <img
           src="/assets/aistudio/card_color_analysis_5f4767ca.png"
